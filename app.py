@@ -8,7 +8,7 @@ from PIL import Image
 
 import config as cfg
 from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes, bgr_to_pil
-from vision.claude_analyzer import analyze_board, claude_result_to_board
+from vision.board_analyzer import analyze_board, claude_result_to_board
 from xgid import generate_xgid
 
 # ── Page config ───────────────────────────────────────────────────────────────
