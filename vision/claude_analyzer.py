@@ -1,15 +1,13 @@
-"""Send a (pre-processed) board image to Claude Vision and get a structured
-board-state dict back."""
+"""Provider-agnostic board analysis: shared prompt, JSON parsing, board conversion.
 
-import base64
+The module name is kept for import compatibility; the logic here works with any
+BoardAnalyzerProvider, not just Anthropic.
+"""
+
 import json
 import re
 
-import anthropic
-
-SYSTEM_PROMPT = """You are an expert backgammon analyst. When shown a photo of a backgammon board,
-you return accurate JSON describing the position. You know all standard board designs and handle
-varying lighting and camera angles well."""
+from .providers.base import BoardAnalyzerProvider
 
 BOARD_PROMPT = """Carefully analyze this backgammon board image.
 
@@ -29,7 +27,7 @@ Return ONLY valid JSON — no prose, no markdown fences:
 {
   "player1_color": "short color description, e.g. dark brown",
   "player2_color": "short color description, e.g. white",
-  "orientation_note": "brief note if you had to flip or rotate the numbering",
+  "orientation_note": "brief note if you had to flip or rotate the numbering, else empty string",
   "confidence": "high | medium | low",
   "board": {
     "1":  [p1_count, p2_count],
@@ -62,60 +60,25 @@ Return ONLY valid JSON — no prose, no markdown fences:
 }"""
 
 
-def analyze_board(
-    image_bytes: bytes,
-    api_key: str,
-    media_type: str = "image/jpeg",
-    model: str = "claude-opus-4-7",
-) -> dict:
-    """Call Claude Vision and return a parsed board-state dict.
+def analyze_board(image_bytes: bytes, provider: BoardAnalyzerProvider) -> dict:
+    """Send the board image to the provider and return a parsed board-state dict.
 
     Raises ValueError if the response cannot be parsed as JSON.
     """
-    client = anthropic.Anthropic(api_key=api_key)
-    image_b64 = base64.standard_b64encode(image_bytes).decode("utf-8")
-
-    response = client.messages.create(
-        model=model,
-        max_tokens=1024,
-        system=SYSTEM_PROMPT,
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": media_type,
-                            "data": image_b64,
-                        },
-                    },
-                    {"type": "text", "text": BOARD_PROMPT},
-                ],
-            }
-        ],
-    )
-
-    text = response.content[0].text.strip()
-
-    # Strip markdown code fences if Claude wrapped the JSON anyway
+    raw = provider.analyze(image_bytes, BOARD_PROMPT)
+    text = raw.strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
-
     try:
         return json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"Claude returned non-JSON:\n{text}") from exc
+        raise ValueError(f"Provider returned non-JSON:\n{text}") from exc
 
 
-def claude_result_to_board(
-    result: dict,
-    player_is_p1: bool,
-) -> list[int]:
-    """Convert the Claude JSON result to a 26-element board-state list.
+def claude_result_to_board(result: dict, player_is_p1: bool) -> list[int]:
+    """Convert provider JSON result to a 26-element board-state list.
 
-    player_is_p1: True if the player on roll is player1 in the Claude JSON.
+    player_is_p1: True if the player on roll is player1 in the JSON.
     Positive values = player-on-roll checkers, negative = opponent.
     """
     board = [0] * 26
@@ -123,16 +86,12 @@ def claude_result_to_board(
     for pt_str, counts in result["board"].items():
         pt = int(pt_str)
         p1, p2 = int(counts[0]), int(counts[1])
-        if player_is_p1:
-            board[pt] = p1 - p2  # net: positive = player, negative = opp
-        else:
-            board[pt] = p2 - p1
+        board[pt] = (p1 - p2) if player_is_p1 else (p2 - p1)
 
-    # Bar
     p1_bar, p2_bar = int(result["bar"][0]), int(result["bar"][1])
     if player_is_p1:
-        board[0] = p1_bar    # player bar (positive = player)
-        board[25] = -p2_bar  # opponent bar (negative = opponent)
+        board[0] = p1_bar
+        board[25] = -p2_bar
     else:
         board[0] = p2_bar
         board[25] = -p1_bar

@@ -1,16 +1,17 @@
 """Snapgammon — snap a backgammon board, get an XGID string."""
 
-import os
 import io
+import os
 
 import streamlit as st
 from PIL import Image
 
+import config as cfg
 from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes, bgr_to_pil
 from vision.claude_analyzer import analyze_board, claude_result_to_board
-from xgid import generate_xgid, flip_board
+from xgid import generate_xgid
 
-# ── Page config ──────────────────────────────────────────────────────────────
+# ── Page config ───────────────────────────────────────────────────────────────
 
 st.set_page_config(
     page_title="Snapgammon",
@@ -19,32 +20,55 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# ── Sidebar: settings ─────────────────────────────────────────────────────────
+# ── Load config ───────────────────────────────────────────────────────────────
+
+app_cfg = cfg.load()
+
+# ── Sidebar: provider settings ────────────────────────────────────────────────
 
 with st.sidebar:
-    st.header("Settings")
+    st.header("Provider")
+
+    provider_name = st.selectbox(
+        "Vision provider",
+        list(cfg.PROVIDER_MODELS.keys()),
+        index=list(cfg.PROVIDER_MODELS.keys()).index(app_cfg.get("provider", "gemini")),
+        format_func=str.capitalize,
+    )
+
+    provider_cfg = app_cfg.get(provider_name, {})
+
+    # API key: config.json → env var → manual entry
+    env_key = os.environ.get(
+        "ANTHROPIC_API_KEY" if provider_name == "anthropic" else "GEMINI_API_KEY", ""
+    )
     api_key = st.text_input(
-        "Anthropic API key",
+        "API key",
         type="password",
-        value=os.environ.get("ANTHROPIC_API_KEY", ""),
-        help="Get one at console.anthropic.com",
+        value=provider_cfg.get("api_key") or env_key,
+        help=(
+            "Get a free Gemini key at aistudio.google.com  |  "
+            "Anthropic API (paid) at console.anthropic.com"
+        ),
     )
-    model = st.selectbox(
-        "Model",
-        ["claude-opus-4-7", "claude-sonnet-4-6"],
-        index=0,
-        help="Opus is more accurate; Sonnet is faster and cheaper.",
-    )
+
+    default_model = provider_cfg.get("model") or cfg.PROVIDER_MODELS[provider_name][0]
+    model_options = cfg.PROVIDER_MODELS[provider_name]
+    if default_model not in model_options:
+        model_options = [default_model] + model_options
+    model = st.selectbox("Model", model_options)
+
+    st.divider()
     preprocess = st.toggle(
         "Auto-warp board",
         value=True,
-        help="Use OpenCV to detect and straighten the board before sending to Claude.",
+        help="OpenCV perspective correction before sending to the vision model.",
     )
 
 # ── Header ────────────────────────────────────────────────────────────────────
 
 st.title("🎲 Snapgammon")
-st.caption("Snap a backgammon board → instant XGID for eXtreme Gammon analysis")
+st.caption("Snap a backgammon board → instant XGID for eXtreme Gammon")
 
 # ── Image input ───────────────────────────────────────────────────────────────
 
@@ -60,10 +84,14 @@ if not image_file:
     st.stop()
 
 if not api_key:
-    st.warning("Enter your Anthropic API key in the sidebar to continue.")
+    st.warning(
+        "Add an API key in the sidebar.  \n"
+        "**Gemini** (recommended): free tier available at aistudio.google.com  \n"
+        "**Anthropic**: pay-per-use at console.anthropic.com (not included with Claude Pro)"
+    )
     st.stop()
 
-# ── Process image ─────────────────────────────────────────────────────────────
+# ── Preprocess ────────────────────────────────────────────────────────────────
 
 raw_bytes = image_file.read()
 
@@ -81,21 +109,24 @@ with st.spinner("Preparing image…"):
         send_bytes = raw_bytes
         preview_img = Image.open(io.BytesIO(raw_bytes))
 
-with st.expander("Preview (image sent to Claude)", expanded=False):
+with st.expander("Preview (image sent to model)", expanded=False):
     st.image(preview_img, use_container_width=True)
 
 # ── Analyze ───────────────────────────────────────────────────────────────────
 
 if "analysis" not in st.session_state:
     st.session_state.analysis = None
-    st.session_state.send_bytes = None
 
-if st.button("🔍 Analyze Board", type="primary", use_container_width=True):
-    with st.spinner("Claude is reading the board…"):
+if st.button(
+    f"🔍 Analyze Board  ({provider_name.capitalize()} / {model})",
+    type="primary",
+    use_container_width=True,
+):
+    with st.spinner(f"Asking {provider_name.capitalize()} to read the board…"):
         try:
-            result = analyze_board(send_bytes, api_key=api_key, model=model)
+            provider = cfg.make_provider(provider_name, api_key, model)
+            result = analyze_board(send_bytes, provider)
             st.session_state.analysis = result
-            st.session_state.send_bytes = send_bytes
         except Exception as exc:
             st.error(f"Analysis failed: {exc}")
             st.stop()
@@ -105,7 +136,7 @@ if st.session_state.analysis is None:
 
 result = st.session_state.analysis
 
-# ── Show detected colors & confidence ─────────────────────────────────────────
+# ── Confidence & colors ───────────────────────────────────────────────────────
 
 st.divider()
 col_conf, col_note = st.columns([1, 2])
@@ -121,7 +152,7 @@ p2_color = result.get("player2_color", "Player 2")
 # ── Match-state form ──────────────────────────────────────────────────────────
 
 st.subheader("Match details")
-st.caption("The board photo can't show score or cube — fill these in.")
+st.caption("The photo can't show score or cube — fill these in.")
 
 with st.form("match_form"):
     col_a, col_b = st.columns(2)
@@ -130,29 +161,22 @@ with st.form("match_form"):
         your_color = st.radio(
             "Your checkers",
             [f"Player 1 ({p1_color})", f"Player 2 ({p2_color})"],
-            help="Which color are your pieces?",
         )
-        whos_turn = st.radio(
-            "On roll",
-            ["Me", "Opponent"],
-        )
+        whos_turn = st.radio("On roll", ["Me", "Opponent"])
 
     with col_b:
         my_score = st.number_input("My score", min_value=0, max_value=50, value=0, step=1)
         opp_score = st.number_input("Opp score", min_value=0, max_value=50, value=0, step=1)
-        match_length = st.number_input("Match length (0 = money)", min_value=0, max_value=99, value=0, step=1)
+        match_length = st.number_input(
+            "Match length (0 = money)", min_value=0, max_value=99, value=0, step=1
+        )
 
     col_c, col_d = st.columns(2)
     with col_c:
         cube_value = st.select_slider("Cube", options=[1, 2, 4, 8, 16, 32, 64], value=1)
         cube_owner_label = st.radio("Cube owned by", ["Center", "Me", "Opponent"])
     with col_d:
-        dice_input = st.text_input(
-            "Dice rolled (e.g. 31, or leave blank)",
-            value="",
-            max_chars=2,
-            placeholder="31",
-        )
+        dice_input = st.text_input("Dice rolled (e.g. 31)", value="", max_chars=2, placeholder="31")
         is_crawford = st.checkbox("Crawford game")
 
     submitted = st.form_submit_button("Generate XGID", type="primary", use_container_width=True)
@@ -160,36 +184,26 @@ with st.form("match_form"):
 if not submitted:
     st.stop()
 
-# ── Build board state ─────────────────────────────────────────────────────────
+# ── Build board + match state ─────────────────────────────────────────────────
 
 i_am_p1 = your_color.startswith("Player 1")
 i_am_on_roll = whos_turn == "Me"
-
-# "player" in the board state = whoever is on roll
-if i_am_p1:
-    player_is_p1 = i_am_on_roll   # if I'm p1 and on roll → player=p1; else player=p2
-else:
-    player_is_p1 = not i_am_on_roll
+player_is_p1 = i_am_p1 if i_am_on_roll else not i_am_p1
 
 board = claude_result_to_board(result, player_is_p1=player_is_p1)
 
-# ── Build match state ─────────────────────────────────────────────────────────
-
-cube_owner_map = {"Center": 0, "Me": 1 if i_am_on_roll else -1, "Opponent": -1 if i_am_on_roll else 1}
-cube_owner = cube_owner_map[cube_owner_label]
-
-dice = dice_input.strip() if dice_input.strip().isdigit() and len(dice_input.strip()) == 2 else "00"
-
-# Scores from the on-roll player's perspective
-if i_am_on_roll:
-    p1_score, p2_score = my_score, opp_score
-else:
-    p1_score, p2_score = opp_score, my_score
+cube_owner_map = {
+    "Center": 0,
+    "Me": 1 if i_am_on_roll else -1,
+    "Opponent": -1 if i_am_on_roll else 1,
+}
+dice = dice_input.strip() if (dice_input.strip().isdigit() and len(dice_input.strip()) == 2) else "00"
+p1_score, p2_score = (my_score, opp_score) if i_am_on_roll else (opp_score, my_score)
 
 match = {
     "cube_value": cube_value,
-    "cube_owner": cube_owner,
-    "turn": 1,   # always 1 — XGID convention is player-on-roll perspective
+    "cube_owner": cube_owner_map[cube_owner_label],
+    "turn": 1,
     "dice": dice,
     "p1_score": p1_score,
     "p2_score": p2_score,
@@ -204,30 +218,23 @@ xgid = generate_xgid(board, match)
 st.divider()
 st.subheader("Your XGID")
 st.code(xgid, language=None)
-st.caption("In eXtreme Gammon: copy the string above, then press Ctrl+V (or File → Import → Position from Clipboard).")
+st.caption(
+    "In eXtreme Gammon: copy the string above, then **Ctrl+V** "
+    "(or File → Import → Position from Clipboard)."
+)
 
-# Board summary table
+# Detected position summary
 st.subheader("Detected position")
-occupied = {
-    pt: counts
-    for pt, counts in result["board"].items()
-    if counts[0] > 0 or counts[1] > 0
-}
+occupied = {pt: c for pt, c in result["board"].items() if c[0] > 0 or c[1] > 0}
 if occupied:
     rows = []
     for pt in sorted(occupied, key=lambda x: int(x)):
         p1, p2 = occupied[pt]
-        rows.append(
-            {
-                "Point": pt,
-                p1_color: p1 if p1 else "",
-                p2_color: p2 if p2 else "",
-            }
-        )
-    bar_p1, bar_p2 = result["bar"]
-    if bar_p1 or bar_p2:
-        rows.append({"Point": "Bar", p1_color: bar_p1 or "", p2_color: bar_p2 or ""})
-    off_p1, off_p2 = result.get("off", [0, 0])
-    if off_p1 or off_p2:
-        rows.append({"Point": "Off", p1_color: off_p1 or "", p2_color: off_p2 or ""})
+        rows.append({"Point": pt, p1_color: p1 or "", p2_color: p2 or ""})
+    p1b, p2b = result["bar"]
+    if p1b or p2b:
+        rows.append({"Point": "Bar", p1_color: p1b or "", p2_color: p2b or ""})
+    p1o, p2o = result.get("off", [0, 0])
+    if p1o or p2o:
+        rows.append({"Point": "Off", p1_color: p1o or "", p2_color: p2o or ""})
     st.dataframe(rows, hide_index=True, use_container_width=True)

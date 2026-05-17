@@ -1,0 +1,12 @@
+{
+  "_comment": "Copy this file to config.json and fill in your keys. Only the active provider's key is required.",
+  "provider": "gemini",
+  "anthropic": {
+    "api_key": "",
+    "model": "claude-opus-4-7"
+  },
+  "gemini": {
+    "api_key": "",
+    "model": "gemini-2.0-flash"
+  }
+}
