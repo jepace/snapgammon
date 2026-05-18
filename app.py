@@ -10,6 +10,7 @@ import config as cfg
 from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes, bgr_to_pil
 from vision.board_analyzer import analyze_board, claude_result_to_board
 from xgid import generate_xgid
+from gnubg_id import generate_gnubg_id
 
 # ── Page config ───────────────────────────────────────────────────────────────
 
@@ -212,16 +213,23 @@ match = {
 }
 
 xgid = generate_xgid(board, match)
+gnubg = generate_gnubg_id(board, match)
 
 # ── Output ────────────────────────────────────────────────────────────────────
 
 st.divider()
-st.subheader("Your XGID")
-st.code(xgid, language=None)
-st.caption(
-    "In eXtreme Gammon: copy the string above, then **Ctrl+V** "
-    "(or File → Import → Position from Clipboard)."
-)
+
+col_xg, col_gnu = st.columns(2)
+
+with col_xg:
+    st.subheader("eXtreme Gammon")
+    st.code(xgid, language=None)
+    st.caption("Ctrl+V in XG, or File → Import → Position from Clipboard.")
+
+with col_gnu:
+    st.subheader("GNU Backgammon")
+    st.code(gnubg, language=None)
+    st.caption("File → Open → Position ID/Match ID, or paste in the ID field.")
 
 # Detected position summary
 st.subheader("Detected position")
