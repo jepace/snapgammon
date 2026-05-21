@@ -3,6 +3,7 @@
 import io
 import os
 
+import requests
 import streamlit as st
 from PIL import Image
 
@@ -65,6 +66,20 @@ with st.sidebar:
         value=True,
         help="OpenCV perspective correction before sending to the vision model.",
     )
+
+    st.divider()
+    st.subheader("Analysis engine")
+    analysis_cfg = app_cfg.get("analysis", {})
+    analysis_enabled = st.toggle(
+        "Enable gnubg analysis",
+        value=analysis_cfg.get("enabled", False),
+        help="Requires the analysis server to be running (python analysis/server.py).",
+    )
+    analysis_url = st.text_input(
+        "Server URL",
+        value=analysis_cfg.get("server_url", "http://127.0.0.1:8502"),
+    )
+    analysis_plies = st.slider("Analysis depth (plies)", 0, 3, int(analysis_cfg.get("plies", 2)))
 
 # ── Header ────────────────────────────────────────────────────────────────────
 
@@ -231,7 +246,56 @@ with col_gnu:
     st.code(gnubg, language=None)
     st.caption("File → Open → Position ID/Match ID, or paste in the ID field.")
 
-# Detected position summary
+# ── gnubg move analysis ───────────────────────────────────────────────────────
+
+if analysis_enabled:
+    st.divider()
+    st.subheader("Best moves")
+
+    if dice == "00":
+        st.info("Enter the dice roll above to get move suggestions.", icon="🎲")
+    else:
+        with st.spinner("Asking gnubg…"):
+            try:
+                resp = requests.post(
+                    f"{analysis_url.rstrip('/')}/analyze",
+                    json={"gnubg_id": gnubg, "plies": analysis_plies},
+                    timeout=120,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+            except requests.exceptions.ConnectionError:
+                st.error(
+                    "Cannot reach the analysis server.  "
+                    "Start it with:  `python analysis/server.py`"
+                )
+                data = None
+            except Exception as exc:
+                st.error(f"Analysis error: {exc}")
+                data = None
+
+        if data:
+            if data.get("cube_action"):
+                st.info(f"Cube: **{data['cube_action']}**", icon="🎲")
+
+            moves = data.get("moves", [])
+            if moves:
+                for m in moves[:5]:
+                    equity_str = f"{m['equity']:+.3f}"
+                    badge = "🥇" if m["rank"] == 1 else f"{m['rank']}."
+                    cols = st.columns([1, 5, 2])
+                    cols[0].markdown(badge)
+                    cols[1].markdown(f"**{m['notation']}**")
+                    cols[2].markdown(f"`{equity_str}`")
+            else:
+                st.warning("gnubg returned no moves — check that dice are set correctly.")
+
+            with st.expander("Raw gnubg output", expanded=False):
+                # Fetch again just for display — or cache it
+                pass
+
+# ── Detected position summary ─────────────────────────────────────────────────
+
 st.subheader("Detected position")
 occupied = {pt: c for pt, c in result["board"].items() if c[0] > 0 or c[1] > 0}
 if occupied:
