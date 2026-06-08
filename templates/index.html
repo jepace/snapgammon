@@ -255,7 +255,7 @@ async function analyzeImage() {
   if (!imageFile) return;
   const btn = document.getElementById('analyze-btn');
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span>Analyzing…';
+  btn.innerHTML = '<span class="spinner"></span>Analyzing… (AI may retry if busy)';
 
   const fd = new FormData();
   fd.append('image', imageFile, 'board.jpg');
