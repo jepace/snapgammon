@@ -6,12 +6,13 @@ from .base import BoardAnalyzerProvider
 
 
 class GeminiProvider(BoardAnalyzerProvider):
-    def __init__(self, api_key: str, model: str = "gemini-2.0-flash"):
-        import google.generativeai as genai  # lazy import so missing package only errors when used
+    def __init__(self, api_key: str, model: str = "gemini-2.5-flash"):
+        from google import genai
+        from google.genai import types
 
-        genai.configure(api_key=api_key)
-        self._model = genai.GenerativeModel(model)
+        self._client = genai.Client(api_key=api_key)
         self._model_name = model
+        self._types = types
 
     @property
     def name(self) -> str:
@@ -19,5 +20,14 @@ class GeminiProvider(BoardAnalyzerProvider):
 
     def analyze(self, image_bytes: bytes, prompt: str) -> str:
         img = Image.open(io.BytesIO(image_bytes))
-        response = self._model.generate_content([prompt, img])
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG")
+        image_part = self._types.Part.from_bytes(
+            data=buf.getvalue(),
+            mime_type="image/jpeg",
+        )
+        response = self._client.models.generate_content(
+            model=self._model_name,
+            contents=[prompt, image_part],
+        )
         return response.text
