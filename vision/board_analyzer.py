@@ -1,9 +1,13 @@
 """Provider-agnostic board analysis: shared prompt, JSON parsing, board conversion."""
 
 import json
+import logging
 import re
+import time
 
 from .providers.base import BoardAnalyzerProvider
+
+log = logging.getLogger(__name__)
 
 _BOARD_PROMPT_BASE = """Carefully analyze this backgammon board image.
 
@@ -65,6 +69,9 @@ HOME_CORNERS = {
     "top-left":     "top-left",
 }
 
+_RETRIES = 4
+_RETRY_DELAYS = [2, 5, 10, 20]  # seconds between attempts
+
 
 def build_prompt(home_corner: str = "bottom-right", extra_hints: str = "") -> str:
     hint_line = f"Additional context: {extra_hints}\n" if extra_hints.strip() else ""
@@ -80,16 +87,40 @@ def analyze_board(
     home_corner: str = "bottom-right",
     extra_hints: str = "",
 ) -> dict:
-    """Send the board image to the provider and return a parsed board-state dict."""
+    """Send the board image to the provider and return a parsed board-state dict.
+
+    Retries up to _RETRIES times with exponential backoff on transient errors.
+    """
     prompt = build_prompt(home_corner=home_corner, extra_hints=extra_hints)
-    raw = provider.analyze(image_bytes, prompt)
-    text = raw.strip()
-    text = re.sub(r"^```(?:json)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text)
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"Provider returned non-JSON:\n{text}") from exc
+    last_exc = None
+
+    for attempt in range(1, _RETRIES + 1):
+        try:
+            log.info("Calling %s (attempt %d/%d)", provider.name, attempt, _RETRIES)
+            raw = provider.analyze(image_bytes, prompt)
+            text = raw.strip()
+            text = re.sub(r"^```(?:json)?\s*", "", text)
+            text = re.sub(r"\s*```$", "", text)
+            result = json.loads(text)
+            log.info("Provider responded OK (attempt %d)", attempt)
+            return result
+        except json.JSONDecodeError as exc:
+            # Bad JSON is not a transient error — don't retry
+            log.error("Provider returned non-JSON: %s", raw[:200])
+            raise ValueError(f"Provider returned non-JSON:\n{text}") from exc
+        except Exception as exc:
+            last_exc = exc
+            if attempt < _RETRIES:
+                delay = _RETRY_DELAYS[attempt - 1]
+                log.warning(
+                    "Provider error on attempt %d/%d: %s — retrying in %ds",
+                    attempt, _RETRIES, exc, delay,
+                )
+                time.sleep(delay)
+            else:
+                log.error("Provider failed after %d attempts: %s", _RETRIES, exc)
+
+    raise RuntimeError(f"AI provider unavailable after {_RETRIES} attempts: {last_exc}") from last_exc
 
 
 def claude_result_to_board(result: dict, player_is_p1: bool) -> list[int]:

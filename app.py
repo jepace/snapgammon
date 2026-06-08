@@ -1,5 +1,6 @@
 """Snapgammon — Flask frontend."""
 
+import logging
 import os
 
 from flask import Flask, render_template, request, jsonify
@@ -10,10 +11,18 @@ from vision.board_analyzer import analyze_board, claude_result_to_board
 from xgid import generate_xgid
 from gnubg_id import generate_gnubg_id
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger(__name__)
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET", os.urandom(24))
 
 app_cfg = cfg.load()
+log.info("Config loaded — provider: %s", app_cfg.get("provider"))
 
 # gnubg engine — one instance per process
 _gnubg = None
@@ -26,12 +35,15 @@ def _get_gnubg(analysis_cfg: dict):
         return _gnubg, None
     try:
         from analysis.gnubg_engine import GnubgEngine
+        log.info("Starting gnubg engine")
         _gnubg = GnubgEngine(
             gnubg_path=analysis_cfg.get("gnubg_path", "gnubg"),
             default_plies=int(analysis_cfg.get("plies", 2)),
         )
+        log.info("gnubg engine ready")
         return _gnubg, None
     except Exception as exc:
+        log.error("gnubg engine failed to start: %s", exc)
         _gnubg_error = str(exc)
         return None, _gnubg_error
 
@@ -67,23 +79,28 @@ def index():
 def analyze_image():
     provider_name, api_key, model, key_error = _provider_ready()
     if key_error:
+        log.error("No API key: %s", key_error)
         return jsonify(error=key_error), 500
 
-    preprocess   = request.form.get("preprocess", "true") == "true"
-    home_corner  = request.form.get("home_corner", "bottom-right")
-    extra_hints  = request.form.get("extra_hints", "").strip()
+    preprocess  = request.form.get("preprocess", "true") == "true"
+    home_corner = request.form.get("home_corner", "bottom-right")
+    extra_hints = request.form.get("extra_hints", "").strip()
 
     f = request.files.get("image")
     if not f:
         return jsonify(error="No image uploaded"), 400
 
     raw_bytes = f.read()
+    log.info("Image received: %d bytes, provider=%s model=%s corner=%s",
+             len(raw_bytes), provider_name, model, home_corner)
+
     img = load_image(raw_bytes)
 
     if preprocess:
         warped, warp_ok = detect_and_warp(img)
         send_bytes = bgr_to_jpeg_bytes(warped)
         warp_msg = "Board detected and straightened" if warp_ok else "Board outline not found — sent full image"
+        log.info("Warp: %s", warp_msg)
     else:
         send_bytes = raw_bytes
         warp_msg = ""
@@ -92,7 +109,9 @@ def analyze_image():
         provider = cfg.make_provider(provider_name, api_key, model)
         result = analyze_board(send_bytes, provider,
                                home_corner=home_corner, extra_hints=extra_hints)
+        log.info("Board analysis complete — confidence=%s", result.get("confidence"))
     except Exception as exc:
+        log.error("Vision analysis failed: %s", exc)
         return jsonify(error=f"Vision analysis failed: {exc}"), 500
 
     return jsonify(result=result, warp_msg=warp_msg)
@@ -138,6 +157,7 @@ def generate_ids():
 
     xgid = generate_xgid(board, match)
     gnubg_id = generate_gnubg_id(board, match)
+    log.info("Generated XGID: %s", xgid)
     response = {"xgid": xgid, "gnubg_id": gnubg_id}
 
     analysis_cfg = app_cfg.get("analysis", {})
@@ -148,13 +168,16 @@ def generate_ids():
             response["gnubg_error"] = err
         elif engine:
             try:
+                log.info("Running gnubg analysis (plies=%d)", plies)
                 analysis = engine.analyze(gnubg_id, plies=plies)
+                log.info("gnubg returned %d moves", len(analysis.moves))
                 response["moves"] = [
                     {"rank": m.rank, "notation": m.notation, "equity": m.equity}
                     for m in analysis.moves[:5]
                 ]
                 response["cube_action"] = analysis.cube_action
             except Exception as exc:
+                log.error("gnubg analysis error: %s", exc)
                 response["gnubg_error"] = str(exc)
 
     return jsonify(response)
@@ -162,4 +185,5 @@ def generate_ids():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
+    log.info("Starting on port %d", port)
     app.run(host="0.0.0.0", port=port)
