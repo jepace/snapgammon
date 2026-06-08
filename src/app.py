@@ -317,8 +317,9 @@ def generate_ids():
                 ]
                 response["cube_action"] = analysis.cube_action
             except Exception as exc:
-                log.error("gnubg error: %s", exc)
-                response["gnubg_error"] = str(exc)
+                log.error("gnubg error (%s): %s", type(exc).__name__, exc, exc_info=True)
+                msg = str(exc) or type(exc).__name__
+                response["gnubg_error"] = msg
 
     return jsonify(response)
 

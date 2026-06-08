@@ -188,15 +188,14 @@
 {% if analysis_enabled %}
 <div id="section-analysis" style="display:none">
   <hr class="divider">
-  <div class="row" style="align-items:center">
-    <div>
-      <h2>Best moves</h2>
-    </div>
-    <div>
+  <div style="display:flex;align-items:flex-end;gap:.75rem;margin-bottom:.75rem">
+    <div style="flex:1">
       <label>Dice rolled</label>
       <input type="text" id="dice_input" maxlength="2" placeholder="31"
              oninput="onFormChange()" style="margin-bottom:0">
     </div>
+    <button id="gnubg-btn" onclick="runGnubgAnalysis()"
+            style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Analyze</button>
   </div>
   <div id="analysis-content"></div>
 </div>
@@ -361,13 +360,12 @@ function showPositionTable(result) {
   document.getElementById('section-position').style.display = '';
 }
 
-async function generateIds() {
-  if (!boardResult) return;
+function formPayload(includeAnalysis = false) {
   const diceEl = document.getElementById('dice_input');
   const dice = diceEl ? diceEl.value.trim() : '';
-  const payload = {
+  return {
     result: boardResult,
-    analysis_enabled: analysisEnabled && dice.length === 2 && /^\d\d$/.test(dice),
+    analysis_enabled: includeAnalysis && analysisEnabled && /^\d\d$/.test(dice),
     analysis_plies: analysisPlies,
     form: {
       your_color:   document.querySelector('input[name=your_color]:checked').value,
@@ -381,43 +379,60 @@ async function generateIds() {
       is_crawford:  document.getElementById('is_crawford').checked,
     }
   };
+}
+
+async function generateIds() {
+  if (!boardResult) return;
   try {
     const resp = await fetch('/generate-ids', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
+      body: JSON.stringify(formPayload(false)),
     });
     const data = await resp.json();
     if (!resp.ok) return;
     document.getElementById('xgid-out').textContent = data.xgid;
     document.getElementById('gnubg-out').textContent = data.gnubg_id;
     document.getElementById('section-ids').style.display = '';
-    if (analysisEnabled) {
-      document.getElementById('section-analysis').style.display = '';
-      showAnalysis(data);
-    }
+    if (analysisEnabled) document.getElementById('section-analysis').style.display = '';
   } catch (e) { /* ignore */ }
 }
 
-function showAnalysis(data) {
+async function runGnubgAnalysis() {
+  if (!boardResult) return;
+  const btn = document.getElementById('gnubg-btn');
   const content = document.getElementById('analysis-content');
-  const dice = document.getElementById('dice_input').value.trim();
-  if (!dice || dice.length !== 2) {
-    content.innerHTML = '<p style="color:#666;font-size:.85rem">Enter dice above to get move suggestions.</p>';
-    return;
-  }
-  if (data.gnubg_error) {
-    content.innerHTML = `<div class="alert error">gnubg error: ${data.gnubg_error}</div>`;
-  } else if (data.moves && data.moves.length) {
-    let html = '';
-    if (data.cube_action) html += `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
-    for (const m of data.moves) {
-      const medal = m.rank === 1 ? '🥇' : m.rank + '.';
-      const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
-      html += `<div class="move-row"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-equity">${eq}</span></div>`;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Asking gnubg…';
+  content.innerHTML = '';
+  try {
+    const resp = await fetch('/generate-ids', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(formPayload(true)),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      content.innerHTML = `<div class="alert error">Error: ${data.error || 'failed'}</div>`;
+      return;
     }
-    content.innerHTML = html;
-  } else {
-    content.innerHTML = '<p style="color:#666;font-size:.85rem">No moves returned.</p>';
+    if (data.gnubg_error) {
+      content.innerHTML = `<div class="alert error">gnubg error: ${data.gnubg_error}</div>`;
+    } else if (data.moves && data.moves.length) {
+      let html = '';
+      if (data.cube_action) html += `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
+      for (const m of data.moves) {
+        const medal = m.rank === 1 ? '🥇' : m.rank + '.';
+        const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
+        html += `<div class="move-row"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-equity">${eq}</span></div>`;
+      }
+      content.innerHTML = html;
+    } else {
+      content.innerHTML = '<div class="alert warn">gnubg returned no moves — are the dice set?</div>';
+    }
+  } catch (e) {
+    content.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🎲 Analyze';
   }
 }
 </script>
