@@ -1,38 +1,39 @@
-"""OpenCV-based board preprocessing: detect the board quadrilateral and warp it
-to a clean top-down rectangle before sending to the vision model."""
+"""Board preprocessing: detect the board quadrilateral and warp it to a clean
+top-down rectangle before sending to the vision model.
 
-import cv2
-import numpy as np
-from PIL import Image, ImageOps
+OpenCV is optional. If not installed, load_image returns a PIL Image and
+detect_and_warp is a no-op (returns the original with success=False).
+"""
+
 import io
+from PIL import Image, ImageOps
+
+try:
+    import cv2
+    import numpy as np
+    _CV2 = True
+except ImportError:
+    _CV2 = False
 
 
-def load_image(file_bytes: bytes) -> np.ndarray:
-    """Load image bytes (JPEG/PNG/WEBP) into an BGR numpy array, respecting EXIF rotation."""
+def load_image(file_bytes: bytes):
+    """Load image bytes into a BGR numpy array (or PIL Image if cv2 absent)."""
     pil = Image.open(io.BytesIO(file_bytes))
     pil = ImageOps.exif_transpose(pil)
     pil = pil.convert("RGB")
-    return cv2.cvtColor(np.array(pil), cv2.COLOR_RGB2BGR)
+    if _CV2:
+        return cv2.cvtColor(np.array(pil), cv2.COLOR_RGB2BGR)
+    return pil
 
 
-def _order_corners(pts: np.ndarray) -> np.ndarray:
-    """Order 4 corner points as [top-left, top-right, bottom-right, bottom-left]."""
-    rect = np.zeros((4, 2), dtype="float32")
-    s = pts.sum(axis=1)
-    rect[0] = pts[np.argmin(s)]   # top-left
-    rect[2] = pts[np.argmax(s)]   # bottom-right
-    diff = np.diff(pts, axis=1)
-    rect[1] = pts[np.argmin(diff)]  # top-right
-    rect[3] = pts[np.argmax(diff)]  # bottom-left
-    return rect
+def detect_and_warp(img, target_size: int = 1024):
+    """Perspective-warp the board image. Returns (img, success).
 
-
-def detect_and_warp(img: np.ndarray, target_size: int = 1024) -> tuple[np.ndarray, bool]:
-    """Attempt to find the board quadrilateral and perspective-warp it.
-
-    Returns (warped_bgr, success). If detection fails returns the resized
-    original with success=False.
+    If cv2 is not available, returns (img, False) immediately.
     """
+    if not _CV2:
+        return img, False
+
     h, w = img.shape[:2]
     scale = target_size / max(h, w)
     resized = cv2.resize(img, (int(w * scale), int(h * scale)))
@@ -70,10 +71,29 @@ def detect_and_warp(img: np.ndarray, target_size: int = 1024) -> tuple[np.ndarra
     return warped, True
 
 
-def bgr_to_jpeg_bytes(img: np.ndarray, quality: int = 90) -> bytes:
-    _, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
-    return buf.tobytes()
+def _order_corners(pts):
+    rect = np.zeros((4, 2), dtype="float32")
+    s = pts.sum(axis=1)
+    rect[0] = pts[np.argmin(s)]
+    rect[2] = pts[np.argmax(s)]
+    diff = np.diff(pts, axis=1)
+    rect[1] = pts[np.argmin(diff)]
+    rect[3] = pts[np.argmax(diff)]
+    return rect
 
 
-def bgr_to_pil(img: np.ndarray) -> Image.Image:
+def bgr_to_jpeg_bytes(img, quality: int = 90) -> bytes:
+    if _CV2 and not isinstance(img, Image.Image):
+        _, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
+        return buf.tobytes()
+    buf = io.BytesIO()
+    if not isinstance(img, Image.Image):
+        img = Image.fromarray(img)
+    img.save(buf, format="JPEG", quality=quality)
+    return buf.getvalue()
+
+
+def bgr_to_pil(img) -> Image.Image:
+    if isinstance(img, Image.Image):
+        return img
     return Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
