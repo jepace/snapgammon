@@ -66,13 +66,20 @@ class GnubgEngine:
             [self._path, "--tty"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.STDOUT,  # merge — gnubg writes its prompt to stderr
             text=True,
             bufsize=0,
         )
         t = threading.Thread(target=self._reader, daemon=True)
         t.start()
-        self._drain(timeout=15)  # consume startup banner
+        # Consume startup banner. If gnubg doesn't emit a prompt immediately
+        # (some builds don't until they receive input), poke it with a newline.
+        try:
+            self._drain(timeout=10)
+        except queue.Empty:
+            self._proc.stdin.write("\n")
+            self._proc.stdin.flush()
+            self._drain(timeout=10)
 
     def _reader(self) -> None:
         """Background thread: read stdout char-by-char, push chunks at prompts."""
