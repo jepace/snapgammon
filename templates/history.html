@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snapgammon — History</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #e8e8e8; max-width: 680px; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.5rem; margin: 1rem 0 .75rem; }
+  nav { display: flex; justify-content: flex-start; margin-bottom: .5rem; }
+  nav a { font-size: .85rem; color: #6a9fff; text-decoration: none; }
+  .job { display: flex; gap: .75rem; align-items: flex-start; border: 1px solid #2a2a2a; border-radius: 8px; padding: .75rem; margin-bottom: .75rem; }
+  .job img { width: 90px; height: 70px; object-fit: cover; border-radius: 5px; flex-shrink: 0; cursor: pointer; }
+  .job-info { flex: 1; min-width: 0; }
+  .job-date { font-size: .8rem; color: #666; margin-bottom: .2rem; }
+  .job-conf { font-size: .85rem; margin-bottom: .3rem; }
+  .job-model { font-size: .75rem; color: #555; margin-bottom: .5rem; }
+  .job-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .job-actions button { width: auto; padding: .35rem .8rem; font-size: .8rem; margin: 0; }
+  .job-actions button.sec { background: #1e1e1e; border: 1px solid #444; }
+  .detail { display: none; margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #222; }
+  .detail.open { display: block; }
+  code { display: block; font-family: monospace; font-size: .85rem; padding: .5rem .7rem; background: #1a1a1a; border: 1px solid #333; border-radius: 5px; word-break: break-all; user-select: all; margin: .4rem 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .8rem; margin-top: .5rem; }
+  th { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #333; color: #888; }
+  td { padding: .25rem .5rem; border-bottom: 1px solid #1e1e1e; }
+  .alert { padding: .5rem .8rem; border-radius: 5px; margin: .4rem 0; font-size: .85rem; }
+  .alert.info { background: #1a2e4a; border: 1px solid #2a4a7a; color: #7ab8ff; }
+  .alert.warn { background: #2e2000; border: 1px solid #5a4000; color: #ffcc44; }
+  .alert.error { background: #2e0f0f; border: 1px solid #5a1a1a; color: #ff6b6b; }
+  h2 { font-size: .95rem; color: #aaa; margin: .75rem 0 .4rem; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  label { display: block; font-size: .8rem; color: #aaa; margin-bottom: .2rem; }
+  input[type=text], input[type=number] { width: 100%; padding: .4rem .6rem; background: #1a1a1a; border: 1px solid #444; border-radius: 5px; color: #e8e8e8; font-size: .85rem; }
+  .radio-group label { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: #e8e8e8; margin-right: .75rem; }
+  .radio-group input[type=radio] { accent-color: #6a9fff; }
+  input[type=checkbox] { accent-color: #6a9fff; margin-right: .35rem; }
+  .cube-options { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .5rem; }
+  .cube-options label { display: flex; align-items: center; gap: .25rem; padding: .25rem .5rem; border: 1px solid #444; border-radius: 4px; cursor: pointer; font-size: .8rem; color: #ccc; margin: 0; }
+  .cube-options label:has(input:checked) { border-color: #6a9fff; background: #0d1e3a; }
+  .spinner { display: inline-block; width: .8rem; height: .8rem; border: 2px solid #444; border-top-color: #6a9fff; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: .3rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .move-row { display: flex; gap: .5rem; padding: .3rem 0; border-bottom: 1px solid #222; font-size: .85rem; }
+  .move-rank { width: 1.2rem; text-align: center; }
+  .move-notation { flex: 1; font-weight: 600; }
+  .move-equity { font-family: monospace; color: #aaa; }
+  .empty { color: #555; font-size: .9rem; padding: 2rem 0; text-align: center; }
+</style>
+</head>
+<body>
+
+<nav><a href="/">← New analysis</a></nav>
+<h1>📋 History</h1>
+
+{% if not jobs %}
+<p class="empty">No analyses yet.</p>
+{% endif %}
+
+{% for job in jobs %}
+<div class="job" id="job-{{ job.job_id }}">
+  <img src="/job/{{ job.job_id }}/image" alt="board"
+       onclick="toggleDetail('{{ job.job_id }}')">
+  <div class="job-info">
+    <div class="job-date">{{ job.created_at[:16].replace('T',' ') }}</div>
+    <div class="job-conf">
+      {% set conf = job.result.confidence if job.result else '' %}
+      {% if conf == 'high' %}🟢{% elif conf == 'medium' %}🟡{% elif conf == 'low' %}🔴{% endif %}
+      {{ conf }}
+      {% if job.result %}— {{ job.result.player1_color }} vs {{ job.result.player2_color }}{% endif %}
+    </div>
+    <div class="job-model">{{ job.provider }}/{{ job.model }} · {{ job.home_corner }}</div>
+    <div class="job-actions">
+      <button onclick="toggleDetail('{{ job.job_id }}')">Expand</button>
+      <button class="sec" onclick="rerun('{{ job.job_id }}')">Re-run AI</button>
+    </div>
+
+    <div class="detail" id="detail-{{ job.job_id }}">
+      {% if job.result %}
+      <div id="ids-{{ job.job_id }}"></div>
+
+      <h2>Match details</h2>
+      <div class="row" style="margin-bottom:.5rem">
+        <div>
+          <label>Your checkers</label>
+          <div class="radio-group">
+            <label><input type="radio" name="yc-{{ job.job_id }}" value="p1" checked>
+              P1 ({{ job.result.player1_color }})</label><br>
+            <label><input type="radio" name="yc-{{ job.job_id }}" value="p2">
+              P2 ({{ job.result.player2_color }})</label>
+          </div>
+        </div>
+        <div>
+          <label>On roll</label>
+          <div class="radio-group">
+            <label><input type="radio" name="wt-{{ job.job_id }}" value="me" checked> Me</label><br>
+            <label><input type="radio" name="wt-{{ job.job_id }}" value="opp"> Opponent</label>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="margin-bottom:.5rem">
+        <div><label>My score</label><input type="number" id="ms-{{ job.job_id }}" value="0" min="0" max="50"></div>
+        <div><label>Opp score</label><input type="number" id="os-{{ job.job_id }}" value="0" min="0" max="50"></div>
+      </div>
+      <div class="row" style="margin-bottom:.5rem">
+        <div><label>Match length (0=money)</label><input type="number" id="ml-{{ job.job_id }}" value="0" min="0" max="99"></div>
+        <div><label>Dice (e.g. 31)</label><input type="text" id="di-{{ job.job_id }}" maxlength="2" placeholder="31"></div>
+      </div>
+      <label>Cube</label>
+      <div class="cube-options">
+        {% for v in [1,2,4,8,16,32,64] %}
+        <label><input type="radio" name="cv-{{ job.job_id }}" value="{{ v }}" {% if v==1 %}checked{% endif %}> {{ v }}</label>
+        {% endfor %}
+      </div>
+      <div class="radio-group" style="margin-bottom:.5rem">
+        <label><input type="radio" name="co-{{ job.job_id }}" value="center" checked> Center</label>
+        <label><input type="radio" name="co-{{ job.job_id }}" value="me"> Mine</label>
+        <label><input type="radio" name="co-{{ job.job_id }}" value="opp"> Theirs</label>
+        <label><input type="checkbox" id="cr-{{ job.job_id }}"> Crawford</label>
+      </div>
+      <button onclick="generateIds('{{ job.job_id }}', {{ job.result | tojson }})">Generate XGID</button>
+      <div id="analysis-{{ job.job_id }}"></div>
+
+      {% set board = job.result.board %}
+      {% set p1 = job.result.player1_color %}
+      {% set p2 = job.result.player2_color %}
+      <h2>Detected position</h2>
+      <table>
+        <tr><th>Point</th><th>{{ p1 }}</th><th>{{ p2 }}</th></tr>
+        {% for pt in range(1,25) %}
+        {% set counts = board.get(pt|string, [0,0]) %}
+        {% if counts[0] or counts[1] %}
+        <tr><td>{{ pt }}</td><td>{{ counts[0] or '' }}</td><td>{{ counts[1] or '' }}</td></tr>
+        {% endif %}
+        {% endfor %}
+        {% if job.result.bar[0] or job.result.bar[1] %}
+        <tr><td>Bar</td><td>{{ job.result.bar[0] or '' }}</td><td>{{ job.result.bar[1] or '' }}</td></tr>
+        {% endif %}
+        {% if job.result.off and (job.result.off[0] or job.result.off[1]) %}
+        <tr><td>Off</td><td>{{ job.result.off[0] or '' }}</td><td>{{ job.result.off[1] or '' }}</td></tr>
+        {% endif %}
+      </table>
+      {% endif %}
+
+      <div id="rerun-status-{{ job.job_id }}"></div>
+    </div>
+  </div>
+</div>
+{% endfor %}
+
+<script>
+function toggleDetail(jobId) {
+  const d = document.getElementById('detail-' + jobId);
+  d.classList.toggle('open');
+}
+
+function setRerunStatus(jobId, html, cls='') {
+  document.getElementById('rerun-status-' + jobId).innerHTML =
+    html ? `<div class="alert ${cls}" style="margin-top:.5rem">${html}</div>` : '';
+}
+
+async function rerun(jobId) {
+  setRerunStatus(jobId, '<span class="spinner"></span>Submitting re-run…', 'info');
+  document.getElementById('detail-' + jobId).classList.add('open');
+
+  // Fetch the saved image, then submit as a new job
+  try {
+    const imgResp = await fetch(`/job/${jobId}/image`);
+    if (!imgResp.ok) { setRerunStatus(jobId, 'Could not load saved image', 'error'); return; }
+    const blob = await imgResp.blob();
+
+    const fd = new FormData();
+    fd.append('image', blob, 'board.jpg');
+    // Reuse original settings from meta
+    const metaResp = await fetch(`/job/${jobId}`);
+    const meta = await metaResp.json();
+    fd.append('home_corner', meta.home_corner || 'bottom-right');
+    fd.append('extra_hints', meta.extra_hints || '');
+    fd.append('preprocess', 'false');  // already preprocessed
+
+    const resp = await fetch('/analyze-image', {method: 'POST', body: fd});
+    const data = await resp.json();
+    if (!resp.ok) { setRerunStatus(jobId, data.error || 'Failed', 'error'); return; }
+
+    setRerunStatus(jobId, '<span class="spinner"></span>Re-running…', 'info');
+    pollRerun(jobId, data.job_id);
+  } catch (e) {
+    setRerunStatus(jobId, 'Error: ' + e.message, 'error');
+  }
+}
+
+function pollRerun(origJobId, newJobId) {
+  const timer = setInterval(async () => {
+    try {
+      const resp = await fetch(`/job/${newJobId}`);
+      const job = await resp.json();
+      if (job.status === 'done') {
+        clearInterval(timer);
+        setRerunStatus(origJobId,
+          `Re-run complete — confidence: ${job.result.confidence}. <a href="/history" style="color:#6a9fff">Reload history</a> to see it.`,
+          'info');
+      } else if (job.status === 'failed') {
+        clearInterval(timer);
+        setRerunStatus(origJobId, 'Re-run failed: ' + job.message, 'error');
+      } else {
+        setRerunStatus(origJobId, `<span class="spinner"></span>${job.message}`, 'info');
+      }
+    } catch (e) { /* network blip, keep polling */ }
+  }, 3000);
+}
+
+async function generateIds(jobId, result) {
+  const payload = {
+    result,
+    analysis_enabled: false,
+    form: {
+      your_color:   document.querySelector(`input[name="yc-${jobId}"]:checked`).value,
+      whos_turn:    document.querySelector(`input[name="wt-${jobId}"]:checked`).value,
+      cube_owner:   document.querySelector(`input[name="co-${jobId}"]:checked`).value,
+      cube_value:   parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`).value),
+      my_score:     parseInt(document.getElementById('ms-'+jobId).value)||0,
+      opp_score:    parseInt(document.getElementById('os-'+jobId).value)||0,
+      match_length: parseInt(document.getElementById('ml-'+jobId).value)||0,
+      dice:         document.getElementById('di-'+jobId).value.trim(),
+      is_crawford:  document.getElementById('cr-'+jobId).checked,
+    }
+  };
+  const resp = await fetch('/generate-ids', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(payload),
+  });
+  const data = await resp.json();
+  document.getElementById('ids-'+jobId).innerHTML =
+    `<div style="margin:.5rem 0">
+       <div style="font-size:.75rem;color:#888;margin-bottom:.2rem">eXtreme Gammon</div>
+       <code>${data.xgid}</code>
+       <div style="font-size:.75rem;color:#888;margin-bottom:.2rem">GNU Backgammon</div>
+       <code>${data.gnubg_id}</code>
+     </div>`;
+}
+</script>
+</body>
+</html>

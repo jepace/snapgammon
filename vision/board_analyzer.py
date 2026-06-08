@@ -3,7 +3,6 @@
 import json
 import logging
 import re
-import time
 
 from .providers.base import BoardAnalyzerProvider
 
@@ -69,22 +68,6 @@ HOME_CORNERS = {
     "top-left":     "top-left",
 }
 
-# Keep retrying for up to this many seconds total
-MAX_RETRY_SECONDS = 300  # 5 minutes
-
-
-def _classify_error(exc: Exception) -> tuple[str, float]:
-    """Return (error_type, suggested_delay_seconds)."""
-    msg = str(exc).lower()
-    typ = type(exc).__name__.lower()
-    if "429" in msg or "resource_exhausted" in typ or "ratelimit" in msg or "quota" in msg:
-        return "rate_limit", 60
-    if "503" in msg or "unavailable" in msg or "overloaded" in msg:
-        return "unavailable", 10
-    if "timeout" in msg or "deadline" in msg:
-        return "timeout", 15
-    return "error", 10
-
 
 def build_prompt(home_corner: str = "bottom-right", extra_hints: str = "") -> str:
     hint_line = f"Additional context: {extra_hints}\n" if extra_hints.strip() else ""
@@ -94,50 +77,29 @@ def build_prompt(home_corner: str = "bottom-right", extra_hints: str = "") -> st
     )
 
 
-def analyze_board(
-    image_bytes: bytes,
-    provider: BoardAnalyzerProvider,
-    home_corner: str = "bottom-right",
-    extra_hints: str = "",
-) -> dict:
-    """Send the board image to the provider, retrying until success or timeout."""
-    prompt = build_prompt(home_corner=home_corner, extra_hints=extra_hints)
-    deadline = time.monotonic() + MAX_RETRY_SECONDS
-    attempt = 0
+def classify_error(exc: Exception) -> tuple[str, float]:
+    """Return (label, suggested_delay_seconds) for a provider exception."""
+    msg = str(exc).lower()
+    typ = type(exc).__name__.lower()
+    if "429" in msg or "resource_exhausted" in typ or "ratelimit" in msg or "quota" in msg:
+        return "rate-limited", 60
+    if "503" in msg or "unavailable" in msg or "overloaded" in msg:
+        return "unavailable", 10
+    if "timeout" in msg or "deadline" in msg:
+        return "timeout", 15
+    return "error", 10
 
-    while True:
-        attempt += 1
-        try:
-            log.info("Calling %s (attempt %d)", provider.name, attempt)
-            raw = provider.analyze(image_bytes, prompt)
-            text = raw.strip()
-            text = re.sub(r"^```(?:json)?\s*", "", text)
-            text = re.sub(r"\s*```$", "", text)
-            result = json.loads(text)
-            log.info("Provider OK on attempt %d", attempt)
-            return result
 
-        except json.JSONDecodeError as exc:
-            log.error("Provider returned non-JSON: %.200s", raw)
-            raise ValueError(f"Provider returned non-JSON:\n{text}") from exc
-
-        except Exception as exc:
-            err_type, delay = _classify_error(exc)
-            remaining = deadline - time.monotonic()
-
-            if remaining <= 0:
-                log.error("Giving up after %d attempts (timeout): %s", attempt, exc)
-                raise RuntimeError(
-                    f"AI provider unavailable after {attempt} attempts: {exc}"
-                ) from exc
-
-            # Don't wait longer than the time we have left
-            delay = min(delay, remaining)
-            log.warning(
-                "Attempt %d failed [%s]: %s — waiting %.0fs (%.0fs remaining)",
-                attempt, err_type, exc, delay, remaining,
-            )
-            time.sleep(delay)
+def analyze_board_once(image_bytes: bytes, provider: BoardAnalyzerProvider, prompt: str) -> dict:
+    """Single attempt — raises on any failure. Retry logic is the caller's job."""
+    raw = provider.analyze(image_bytes, prompt)
+    text = raw.strip()
+    text = re.sub(r"^```(?:json)?\s*", "", text)
+    text = re.sub(r"\s*```$", "", text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Provider returned non-JSON:\n{text}") from exc
 
 
 def claude_result_to_board(result: dict, player_is_p1: bool) -> list[int]:
