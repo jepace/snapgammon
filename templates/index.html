@@ -166,35 +166,41 @@
       </div>
     </div>
     <div>
-      <label>Dice rolled (e.g. 31)</label>
-      <input type="text" id="dice_input" maxlength="2" placeholder="31" style="margin-bottom:.75rem">
       <label><input type="checkbox" id="is_crawford"> Crawford game</label>
+      {% if not analysis_enabled %}
+      <label style="margin-top:.75rem">Dice rolled (e.g. 31)</label>
+      <input type="text" id="dice_input" maxlength="2" placeholder="31" oninput="onFormChange()">
+      {% endif %}
     </div>
   </div>
 
-  <button onclick="generateIds()">Generate XGID</button>
 </div>
 
 <div id="section-ids" style="display:none">
   <hr class="divider">
-  <div class="row">
-    <div>
-      <h2>eXtreme Gammon</h2>
-      <code id="xgid-out"></code>
-      <p class="caption">Ctrl+V in XG, or File → Import → Position from Clipboard.</p>
-    </div>
-    <div>
-      <h2>GNU Backgammon</h2>
-      <code id="gnubg-out"></code>
-    </div>
-  </div>
+  <h2>eXtreme Gammon</h2>
+  <code id="xgid-out"></code>
+  <p class="caption">Ctrl+V in XG, or File → Import → Position from Clipboard.</p>
+  <h2>GNU Backgammon</h2>
+  <code id="gnubg-out"></code>
 </div>
 
+{% if analysis_enabled %}
 <div id="section-analysis" style="display:none">
   <hr class="divider">
-  <h2>Best moves</h2>
+  <div class="row" style="align-items:center">
+    <div>
+      <h2>Best moves</h2>
+    </div>
+    <div>
+      <label>Dice rolled</label>
+      <input type="text" id="dice_input" maxlength="2" placeholder="31"
+             oninput="onFormChange()" style="margin-bottom:0">
+    </div>
+  </div>
   <div id="analysis-content"></div>
 </div>
+{% endif %}
 
 <div id="section-position" style="display:none">
   <h2>Detected position</h2>
@@ -322,9 +328,17 @@ function showBoardResult(result) {
   document.getElementById('p1-color').textContent = result.player1_color || '?';
   document.getElementById('p2-color').textContent = result.player2_color || '?';
   document.getElementById('section-form').style.display = '';
-  document.getElementById('section-ids').style.display = 'none';
-  document.getElementById('section-analysis').style.display = 'none';
   showPositionTable(result);
+  // Wire form inputs to auto-regenerate
+  document.querySelectorAll(
+    'input[name=your_color], input[name=whos_turn], input[name=cube_value], ' +
+    'input[name=cube_owner], #my_score, #opp_score, #match_length, #is_crawford'
+  ).forEach(el => el.addEventListener('change', onFormChange));
+  generateIds();
+}
+
+function onFormChange() {
+  if (boardResult) generateIds();
 }
 
 function showPositionTable(result) {
@@ -349,9 +363,11 @@ function showPositionTable(result) {
 
 async function generateIds() {
   if (!boardResult) return;
+  const diceEl = document.getElementById('dice_input');
+  const dice = diceEl ? diceEl.value.trim() : '';
   const payload = {
     result: boardResult,
-    analysis_enabled: analysisEnabled,
+    analysis_enabled: analysisEnabled && dice.length === 2 && /^\d\d$/.test(dice),
     analysis_plies: analysisPlies,
     form: {
       your_color:   document.querySelector('input[name=your_color]:checked').value,
@@ -361,36 +377,36 @@ async function generateIds() {
       my_score:     parseInt(document.getElementById('my_score').value)||0,
       opp_score:    parseInt(document.getElementById('opp_score').value)||0,
       match_length: parseInt(document.getElementById('match_length').value)||0,
-      dice:         document.getElementById('dice_input').value.trim(),
+      dice,
       is_crawford:  document.getElementById('is_crawford').checked,
     }
   };
-  const btn = event.target;
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span>Generating…';
   try {
     const resp = await fetch('/generate-ids', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload),
     });
     const data = await resp.json();
-    if (!resp.ok) { alert(data.error || 'Failed'); return; }
+    if (!resp.ok) return;
     document.getElementById('xgid-out').textContent = data.xgid;
     document.getElementById('gnubg-out').textContent = data.gnubg_id;
     document.getElementById('section-ids').style.display = '';
-    showAnalysis(data);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Generate XGID';
-  }
+    if (analysisEnabled) {
+      document.getElementById('section-analysis').style.display = '';
+      showAnalysis(data);
+    }
+  } catch (e) { /* ignore */ }
 }
 
 function showAnalysis(data) {
-  const sec = document.getElementById('section-analysis');
   const content = document.getElementById('analysis-content');
+  const dice = document.getElementById('dice_input').value.trim();
+  if (!dice || dice.length !== 2) {
+    content.innerHTML = '<p style="color:#666;font-size:.85rem">Enter dice above to get move suggestions.</p>';
+    return;
+  }
   if (data.gnubg_error) {
     content.innerHTML = `<div class="alert error">gnubg error: ${data.gnubg_error}</div>`;
-    sec.style.display = '';
   } else if (data.moves && data.moves.length) {
     let html = '';
     if (data.cube_action) html += `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
@@ -400,9 +416,8 @@ function showAnalysis(data) {
       html += `<div class="move-row"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-equity">${eq}</span></div>`;
     }
     content.innerHTML = html;
-    sec.style.display = '';
   } else {
-    sec.style.display = 'none';
+    content.innerHTML = '<p style="color:#666;font-size:.85rem">No moves returned.</p>';
   }
 }
 </script>
