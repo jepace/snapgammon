@@ -15,4 +15,5 @@ rsync -av --delete \
     --exclude='*.pyc' \
     --exclude='.venv/' \
     --exclude='config.json' \
+    --exclude='data/' \
     ./ "$DEST/"
