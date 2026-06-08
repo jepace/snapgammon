@@ -69,7 +69,9 @@ def analyze_image():
     if key_error:
         return jsonify(error=key_error), 500
 
-    preprocess = request.form.get("preprocess", "true") == "true"
+    preprocess   = request.form.get("preprocess", "true") == "true"
+    home_corner  = request.form.get("home_corner", "bottom-right")
+    extra_hints  = request.form.get("extra_hints", "").strip()
 
     f = request.files.get("image")
     if not f:
@@ -88,7 +90,8 @@ def analyze_image():
 
     try:
         provider = cfg.make_provider(provider_name, api_key, model)
-        result = analyze_board(send_bytes, provider)
+        result = analyze_board(send_bytes, provider,
+                               home_corner=home_corner, extra_hints=extra_hints)
     except Exception as exc:
         return jsonify(error=f"Vision analysis failed: {exc}"), 500
 

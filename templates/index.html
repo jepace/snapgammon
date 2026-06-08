@@ -92,6 +92,20 @@
 <input type="hidden" id="preprocess" value="false">
 {% endif %}
 
+<div style="margin-top:.75rem">
+  <label>My home board (points 1-6) is in the…</label>
+  <div class="radio-group">
+    <label><input type="radio" name="home_corner" value="bottom-right" checked> Bottom-right</label>
+    <label><input type="radio" name="home_corner" value="bottom-left"> Bottom-left</label>
+    <label><input type="radio" name="home_corner" value="top-right"> Top-right</label>
+    <label><input type="radio" name="home_corner" value="top-left"> Top-left</label>
+  </div>
+</div>
+<div style="margin-top:.5rem">
+  <label>Extra hints for the AI (optional)</label>
+  <input type="text" id="extra_hints" placeholder="e.g. white moves clockwise, it's move 3">
+</div>
+
 <div id="msg-image"></div>
 
 <details id="preview-details" style="display:none">
@@ -246,6 +260,8 @@ async function analyzeImage() {
   const fd = new FormData();
   fd.append('image', imageFile, 'board.jpg');
   fd.append('preprocess', document.getElementById('preprocess').checked);
+  fd.append('home_corner', document.querySelector('input[name=home_corner]:checked').value);
+  fd.append('extra_hints', document.getElementById('extra_hints').value);
 
   try {
     const resp = await fetch('/analyze-image', {method: 'POST', body: fd});

@@ -1,35 +1,34 @@
-"""Provider-agnostic board analysis: shared prompt, JSON parsing, board conversion.
-
-The module name is kept for import compatibility; the logic here works with any
-BoardAnalyzerProvider, not just Anthropic.
-"""
+"""Provider-agnostic board analysis: shared prompt, JSON parsing, board conversion."""
 
 import json
 import re
 
 from .providers.base import BoardAnalyzerProvider
 
-BOARD_PROMPT = """Carefully analyze this backgammon board image.
+_BOARD_PROMPT_BASE = """Carefully analyze this backgammon board image.
 
-BOARD ORIENTATION CONVENTION (used for the JSON output):
-- The board has TWO rows of 12 triangular points.
-- BOTTOM ROW  (points 1-12):  points 1-6 are on the RIGHT of the bar, points 7-12 on the LEFT.
-- TOP ROW (points 13-24): points 13-18 are on the LEFT of the bar, points 19-24 on the RIGHT.
-- BAR: the vertical divider in the center.
-- This assumes the "current player" has their home board (points 1-6) in the bottom-right.
-  If the photo appears to be from the other side, flip your numbering accordingly.
-
-There are exactly two player colors. Count the checkers on EVERY point.
-Stacked checkers are common — count all visible and infer the rest from context.
-Each player starts with 15 checkers total (some may have borne off by game end).
+BOARD ORIENTATION — how to number the points:
+- The board has TWO rows of 12 triangular points and a vertical BAR in the centre.
+- Player 1's home board (points 1-6) is in the {home_corner} corner of the photo.
+- BOTTOM ROW: points 1-6 on the RIGHT of the bar, points 7-12 on the LEFT.
+- TOP ROW:    points 13-18 on the LEFT of the bar, points 19-24 on the RIGHT.
+- Player 2 moves in the opposite direction; their home board is the opposite corner.
+{extra_hints}
+COUNTING RULES:
+- Count checkers on EVERY point. Stacked checkers are common — count carefully.
+- Each player starts with exactly 15 checkers. Verify your total for each player.
+- Checkers are "off" ONLY if they have been borne off (endgame). If all 15 checkers
+  are visible on the board, off must be 0. Do NOT put checkers off unless you are
+  certain some are missing from the board entirely.
+- If the total you count is less than 15, recount before marking any as off.
 
 Return ONLY valid JSON — no prose, no markdown fences:
-{
+{{
   "player1_color": "short color description, e.g. dark brown",
   "player2_color": "short color description, e.g. white",
-  "orientation_note": "brief note if you had to flip or rotate the numbering, else empty string",
+  "orientation_note": "brief note about orientation used, or empty string",
   "confidence": "high | medium | low",
-  "board": {
+  "board": {{
     "1":  [p1_count, p2_count],
     "2":  [p1_count, p2_count],
     "3":  [p1_count, p2_count],
@@ -54,18 +53,36 @@ Return ONLY valid JSON — no prose, no markdown fences:
     "22": [p1_count, p2_count],
     "23": [p1_count, p2_count],
     "24": [p1_count, p2_count]
-  },
+  }},
   "bar": [p1_bar_count, p2_bar_count],
   "off": [p1_off_count, p2_off_count]
-}"""
+}}"""
+
+HOME_CORNERS = {
+    "bottom-right": "bottom-right",
+    "bottom-left":  "bottom-left",
+    "top-right":    "top-right",
+    "top-left":     "top-left",
+}
 
 
-def analyze_board(image_bytes: bytes, provider: BoardAnalyzerProvider) -> dict:
-    """Send the board image to the provider and return a parsed board-state dict.
+def build_prompt(home_corner: str = "bottom-right", extra_hints: str = "") -> str:
+    hint_line = f"Additional context: {extra_hints}\n" if extra_hints.strip() else ""
+    return _BOARD_PROMPT_BASE.format(
+        home_corner=HOME_CORNERS.get(home_corner, "bottom-right"),
+        extra_hints=hint_line,
+    )
 
-    Raises ValueError if the response cannot be parsed as JSON.
-    """
-    raw = provider.analyze(image_bytes, BOARD_PROMPT)
+
+def analyze_board(
+    image_bytes: bytes,
+    provider: BoardAnalyzerProvider,
+    home_corner: str = "bottom-right",
+    extra_hints: str = "",
+) -> dict:
+    """Send the board image to the provider and return a parsed board-state dict."""
+    prompt = build_prompt(home_corner=home_corner, extra_hints=extra_hints)
+    raw = provider.analyze(image_bytes, prompt)
     text = raw.strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
@@ -78,7 +95,6 @@ def analyze_board(image_bytes: bytes, provider: BoardAnalyzerProvider) -> dict:
 def claude_result_to_board(result: dict, player_is_p1: bool) -> list[int]:
     """Convert provider JSON result to a 26-element board-state list.
 
-    player_is_p1: True if the player on roll is player1 in the JSON.
     Positive values = player-on-roll checkers, negative = opponent.
     """
     board = [0] * 26
