@@ -12,9 +12,9 @@ _DEFAULTS = {
     "anthropic": {"api_key": "", "model": "claude-opus-4-7"},
     "gemini": {"api_key": "", "model": "gemini-2.0-flash"},
     "analysis": {
-        "server_url": "http://127.0.0.1:8502",
         "enabled": False,
         "plies": 2,
+        "gnubg_path": "gnubg",
     },
 }
 

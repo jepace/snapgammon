@@ -10,8 +10,8 @@
     "model": "gemini-2.0-flash"
   },
   "analysis": {
-    "server_url": "http://127.0.0.1:8502",
     "enabled": false,
-    "plies": 2
+    "plies": 2,
+    "gnubg_path": "gnubg"
   }
 }
