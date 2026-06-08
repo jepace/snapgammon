@@ -5,7 +5,7 @@ from pathlib import Path
 
 from vision.providers.base import BoardAnalyzerProvider
 
-CONFIG_PATH = Path(__file__).parent / "config.json"
+CONFIG_PATH = Path(__file__).parent.parent / "config.json"
 
 _DEFAULTS = {
     "provider": "gemini",

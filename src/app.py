@@ -32,7 +32,7 @@ app.secret_key = os.environ.get("FLASK_SECRET", os.urandom(24))
 app_cfg = cfg.load()
 log.info("Config loaded — provider: %s", app_cfg.get("provider"))
 
-DATA_DIR = Path(os.environ.get("SNAPGAMMON_DATA", Path(__file__).parent / "data"))
+DATA_DIR = Path(os.environ.get("SNAPGAMMON_DATA", Path(__file__).parent.parent / "data"))
 DATA_DIR.mkdir(exist_ok=True)
 log.info("Data directory: %s", DATA_DIR)
 
