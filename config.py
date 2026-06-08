@@ -10,7 +10,7 @@ CONFIG_PATH = Path(__file__).parent / "config.json"
 _DEFAULTS = {
     "provider": "gemini",
     "anthropic": {"api_key": "", "model": "claude-opus-4-7"},
-    "gemini": {"api_key": "", "model": "gemini-2.0-flash"},
+    "gemini": {"api_key": "", "model": "gemini-2.5-flash"},
     "analysis": {
         "enabled": False,
         "plies": 2,
@@ -51,6 +51,12 @@ def make_provider(
 
 
 PROVIDER_MODELS = {
-    "gemini": ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"],
+    "gemini": [
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3-flash",
+        "gemini-2.0-flash",
+    ],
     "anthropic": ["claude-opus-4-7", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"],
 }
