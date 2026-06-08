@@ -84,9 +84,13 @@
   <canvas id="snap-canvas" style="display:none"></canvas>
 </div>
 
+{% if cv2_available %}
 <label class="toggle-label" style="margin-top:.75rem">
   <input type="checkbox" id="preprocess" checked> Auto-warp board
 </label>
+{% else %}
+<input type="hidden" id="preprocess" value="false">
+{% endif %}
 
 <div id="msg-image"></div>
 

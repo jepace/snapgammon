@@ -5,7 +5,7 @@ import os
 from flask import Flask, render_template, request, jsonify
 
 import config as cfg
-from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes
+from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes, CV2_AVAILABLE
 from vision.board_analyzer import analyze_board, claude_result_to_board
 from xgid import generate_xgid
 from gnubg_id import generate_gnubg_id
@@ -57,6 +57,7 @@ def index():
         provider=provider_name,
         model=model,
         key_error=key_error,
+        cv2_available=CV2_AVAILABLE,
         analysis_enabled=analysis_cfg.get("enabled", False),
         analysis_plies=int(analysis_cfg.get("plies", 2)),
     )

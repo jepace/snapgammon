@@ -11,9 +11,11 @@ from PIL import Image, ImageOps
 try:
     import cv2
     import numpy as np
-    _CV2 = True
+    CV2_AVAILABLE = True
 except ImportError:
-    _CV2 = False
+    CV2_AVAILABLE = False
+
+_CV2 = CV2_AVAILABLE  # internal alias
 
 
 def load_image(file_bytes: bytes):
