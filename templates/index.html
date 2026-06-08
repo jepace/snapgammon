@@ -10,36 +10,32 @@
   h1 { font-size: 1.8rem; margin: 1rem 0 .25rem; }
   h2 { font-size: 1.1rem; margin: 1.25rem 0 .5rem; color: #aaa; }
   .caption { font-size: .85rem; color: #888; margin-bottom: 1rem; }
-  details { border: 1px solid #333; border-radius: 6px; margin: .75rem 0; }
-  summary { padding: .6rem .9rem; cursor: pointer; font-size: .9rem; color: #aaa; }
-  details[open] summary { border-bottom: 1px solid #333; }
-  .inner { padding: .75rem .9rem; }
   label { display: block; font-size: .85rem; color: #aaa; margin-bottom: .25rem; }
-  input[type=text], input[type=password], select { width: 100%; padding: .5rem .7rem; background: #1a1a1a; border: 1px solid #444; border-radius: 5px; color: #e8e8e8; font-size: .9rem; margin-bottom: .75rem; }
-  input[type=number] { width: 100%; padding: .5rem .7rem; background: #1a1a1a; border: 1px solid #444; border-radius: 5px; color: #e8e8e8; font-size: .9rem; }
+  input[type=text], input[type=number] { width: 100%; padding: .5rem .7rem; background: #1a1a1a; border: 1px solid #444; border-radius: 5px; color: #e8e8e8; font-size: .9rem; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-bottom: .75rem; }
   .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .75rem; margin-bottom: .75rem; }
   .radio-group label { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; color: #e8e8e8; margin-right: 1rem; margin-bottom: .5rem; }
   .radio-group input[type=radio] { accent-color: #6a9fff; }
   input[type=checkbox] { accent-color: #6a9fff; margin-right: .4rem; }
-  .toggle-label { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: #aaa; cursor: pointer; margin-bottom: .5rem; }
-  .toggle-label input[type=checkbox] { width: 1rem; height: 1rem; }
   button { width: 100%; padding: .75rem; background: #1a6ef5; border: none; border-radius: 6px; color: #fff; font-size: 1rem; cursor: pointer; margin-top: .5rem; }
   button:disabled { background: #333; color: #666; cursor: not-allowed; }
-  button.secondary { background: #2a2a2a; border: 1px solid #444; }
   .tabs { display: flex; gap: 0; margin-bottom: .75rem; border-bottom: 1px solid #333; }
   .tab { padding: .5rem 1rem; cursor: pointer; font-size: .9rem; color: #888; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tab.active { color: #e8e8e8; border-color: #6a9fff; }
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
   #camera-preview { width: 100%; border-radius: 6px; display: none; margin-top: .5rem; }
-  #snap-btn { display: none; }
+  #snap-btn { display: none; margin-top: .5rem; }
   .alert { padding: .6rem .9rem; border-radius: 5px; margin: .5rem 0; font-size: .9rem; }
-  .alert.info { background: #1a2e4a; border: 1px solid #2a4a7a; color: #7ab8ff; }
+  .alert.info  { background: #1a2e4a; border: 1px solid #2a4a7a; color: #7ab8ff; }
   .alert.success { background: #0f2e1a; border: 1px solid #1a5a30; color: #4dcc80; }
   .alert.error { background: #2e0f0f; border: 1px solid #5a1a1a; color: #ff6b6b; }
-  .alert.warn { background: #2e2000; border: 1px solid #5a4000; color: #ffcc44; }
+  .alert.warn  { background: #2e2000; border: 1px solid #5a4000; color: #ffcc44; }
   code { display: block; font-family: monospace; font-size: 1rem; padding: .75rem; background: #1a1a1a; border: 1px solid #333; border-radius: 5px; word-break: break-all; user-select: all; margin: .5rem 0 .75rem; }
+  details { border: 1px solid #333; border-radius: 6px; margin: .75rem 0; }
+  summary { padding: .6rem .9rem; cursor: pointer; font-size: .9rem; color: #aaa; }
+  details[open] summary { border-bottom: 1px solid #333; }
+  .inner { padding: .75rem .9rem; }
   #preview-img { width: 100%; border-radius: 6px; margin-top: .5rem; }
   .move-row { display: flex; align-items: center; gap: .75rem; padding: .4rem 0; border-bottom: 1px solid #222; }
   .move-rank { width: 1.5rem; text-align: center; font-size: .9rem; }
@@ -48,9 +44,6 @@
   table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: .5rem; }
   th { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #333; color: #888; }
   td { padding: .35rem .6rem; border-bottom: 1px solid #1e1e1e; }
-  #section-ids, #section-analysis, #section-position { display: none; }
-  .spinner { display: inline-block; width: 1rem; height: 1rem; border: 2px solid #444; border-top-color: #6a9fff; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: .4rem; }
-  @keyframes spin { to { transform: rotate(360deg); } }
   .divider { border: none; border-top: 1px solid #2a2a2a; margin: 1.25rem 0; }
   .conf-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; }
   .conf-badge { font-size: .95rem; font-weight: 600; }
@@ -58,6 +51,10 @@
   .cube-options label { display: flex; align-items: center; gap: .3rem; padding: .3rem .6rem; border: 1px solid #444; border-radius: 4px; cursor: pointer; font-size: .9rem; color: #ccc; margin: 0; }
   .cube-options input[type=radio] { accent-color: #6a9fff; }
   .cube-options label:has(input:checked) { border-color: #6a9fff; background: #0d1e3a; }
+  .provider-badge { font-size: .8rem; color: #888; margin-bottom: .75rem; }
+  .toggle-label { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: #aaa; cursor: pointer; margin-bottom: .5rem; }
+  .spinner { display: inline-block; width: 1rem; height: 1rem; border: 2px solid #444; border-top-color: #6a9fff; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: .4rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
@@ -65,33 +62,11 @@
 <h1>🎲 Snapgammon</h1>
 <p class="caption">Snap a backgammon board → instant XGID for eXtreme Gammon</p>
 
-<!-- Settings -->
-<details>
-  <summary>⚙️ Settings</summary>
-  <div class="inner">
-    <label>Vision provider</label>
-    <select id="provider" onchange="onProviderChange()">
-      {% for p in provider_models %}
-      <option value="{{ p }}" {% if p == default_provider %}selected{% endif %}>{{ p|capitalize }}</option>
-      {% endfor %}
-    </select>
-    <label>API key</label>
-    <input type="password" id="api_key" placeholder="Paste your API key">
-    <label>Model</label>
-    <select id="model">
-      {% for p, models in provider_models.items() %}
-      {% for m in models %}
-      <option value="{{ m }}" data-provider="{{ p }}" {% if m == default_model %}selected{% endif %}>{{ m }}</option>
-      {% endfor %}
-      {% endfor %}
-    </select>
-    <hr class="divider">
-    <label class="toggle-label"><input type="checkbox" id="preprocess" checked> Auto-warp board</label>
-    <label class="toggle-label"><input type="checkbox" id="analysis_enabled" {% if analysis_enabled %}checked{% endif %}> gnubg analysis</label>
-    <label>Analysis depth (plies)</label>
-    <input type="number" id="analysis_plies" min="0" max="3" value="{{ analysis_plies }}" style="width:5rem">
-  </div>
-</details>
+{% if key_error %}
+<div class="alert warn">⚠️ {{ key_error }}</div>
+{% else %}
+<p class="provider-badge">🤖 {{ provider|capitalize }} / {{ model }}</p>
+{% endif %}
 
 <!-- Image input -->
 <div class="tabs">
@@ -103,11 +78,15 @@
   <input type="file" id="file-input" accept="image/*" onchange="onFileSelected(this)">
 </div>
 <div id="tab-camera" class="tab-panel">
-  <button class="secondary" onclick="startCamera()">Start camera</button>
+  <button onclick="startCamera()" style="width:auto;padding:.5rem 1rem">Start camera</button>
   <video id="camera-preview" autoplay playsinline></video>
   <button id="snap-btn" onclick="snapPhoto()">📸 Snap</button>
   <canvas id="snap-canvas" style="display:none"></canvas>
 </div>
+
+<label class="toggle-label" style="margin-top:.75rem">
+  <input type="checkbox" id="preprocess" checked> Auto-warp board
+</label>
 
 <div id="msg-image"></div>
 
@@ -170,7 +149,7 @@
     </div>
     <div>
       <label>Dice rolled (e.g. 31)</label>
-      <input type="text" id="dice_input" maxlength="2" placeholder="31">
+      <input type="text" id="dice_input" maxlength="2" placeholder="31" style="margin-bottom:.75rem">
       <label><input type="checkbox" id="is_crawford"> Crawford game</label>
     </div>
   </div>
@@ -179,7 +158,7 @@
 </div>
 
 <!-- IDs output -->
-<div id="section-ids">
+<div id="section-ids" style="display:none">
   <hr class="divider">
   <div class="row">
     <div>
@@ -195,51 +174,42 @@
 </div>
 
 <!-- gnubg analysis -->
-<div id="section-analysis">
+<div id="section-analysis" style="display:none">
   <hr class="divider">
   <h2>Best moves</h2>
   <div id="analysis-content"></div>
 </div>
 
 <!-- Detected position table -->
-<div id="section-position">
+<div id="section-position" style="display:none">
   <h2>Detected position</h2>
   <div id="position-table"></div>
 </div>
 
 <script>
-const providerModels = {{ provider_models | tojson }};
+const analysisEnabled = {{ analysis_enabled | tojson }};
+const analysisPlies   = {{ analysis_plies }};
 let boardResult = null;
-let imageFile = null;
+let imageFile   = null;
 
 function switchTab(name) {
-  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['upload','camera'][i] === name));
-  document.querySelectorAll('.tab-panel').forEach((p,i) => p.classList.toggle('active', ['tab-upload','tab-camera'][i] === 'tab-'+name));
+  document.querySelectorAll('.tab').forEach((t, i) =>
+    t.classList.toggle('active', ['upload','camera'][i] === name));
+  document.querySelectorAll('.tab-panel').forEach((p, i) =>
+    p.classList.toggle('active', ['tab-upload','tab-camera'][i] === 'tab-' + name));
 }
-
-function onProviderChange() {
-  const p = document.getElementById('provider').value;
-  const sel = document.getElementById('model');
-  Array.from(sel.options).forEach(o => o.style.display = o.dataset.provider === p ? '' : 'none');
-  const first = Array.from(sel.options).find(o => o.dataset.provider === p);
-  if (first) sel.value = first.value;
-}
-onProviderChange();
 
 function onFileSelected(input) {
   if (!input.files.length) return;
   imageFile = input.files[0];
-  const url = URL.createObjectURL(imageFile);
-  document.getElementById('preview-img').src = url;
+  document.getElementById('preview-img').src = URL.createObjectURL(imageFile);
   document.getElementById('preview-details').style.display = '';
   document.getElementById('analyze-btn').disabled = false;
   setMsg('msg-image', '');
-  updateAnalyzeBtn();
 }
 
-let stream = null;
 async function startCamera() {
-  stream = await navigator.mediaDevices.getUserMedia({video: {facingMode:'environment'}});
+  const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}});
   const vid = document.getElementById('camera-preview');
   vid.srcObject = stream;
   vid.style.display = 'block';
@@ -252,61 +222,45 @@ function snapPhoto() {
   canvas.getContext('2d').drawImage(vid, 0, 0);
   canvas.toBlob(blob => {
     imageFile = blob;
-    const url = URL.createObjectURL(blob);
-    document.getElementById('preview-img').src = url;
+    document.getElementById('preview-img').src = URL.createObjectURL(blob);
     document.getElementById('preview-details').style.display = '';
-    updateAnalyzeBtn();
+    document.getElementById('analyze-btn').disabled = false;
   }, 'image/jpeg', 0.92);
 }
 
-function updateAnalyzeBtn() {
-  const btn = document.getElementById('analyze-btn');
-  const p = document.getElementById('provider').value;
-  const m = document.getElementById('model').value;
-  btn.disabled = !imageFile;
-  if (imageFile) btn.textContent = `🔍 Analyze Board  (${capitalize(p)} / ${m})`;
-}
-function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-
-function setMsg(id, html, cls='') {
+function setMsg(id, html, cls = '') {
   const el = document.getElementById(id);
   el.innerHTML = html ? `<div class="alert ${cls}">${html}</div>` : '';
 }
 
 async function analyzeImage() {
-  const apiKey = document.getElementById('api_key').value.trim();
-  if (!apiKey) { setMsg('msg-image', 'Add an API key in Settings.', 'warn'); return; }
   if (!imageFile) return;
-
   const btn = document.getElementById('analyze-btn');
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span>Analyzing…';
 
   const fd = new FormData();
   fd.append('image', imageFile, 'board.jpg');
-  fd.append('provider', document.getElementById('provider').value);
-  fd.append('api_key', apiKey);
-  fd.append('model', document.getElementById('model').value);
   fd.append('preprocess', document.getElementById('preprocess').checked);
 
   try {
-    const resp = await fetch('/analyze-image', {method:'POST', body:fd});
+    const resp = await fetch('/analyze-image', {method: 'POST', body: fd});
     const data = await resp.json();
     if (!resp.ok) { setMsg('msg-image', data.error || 'Analysis failed', 'error'); return; }
     if (data.warp_msg) setMsg('msg-image', data.warp_msg, 'success');
     boardResult = data.result;
     showBoardResult(boardResult);
-  } catch(e) {
+  } catch (e) {
     setMsg('msg-image', 'Network error: ' + e.message, 'error');
   } finally {
     btn.disabled = false;
-    updateAnalyzeBtn();
+    btn.textContent = '🔍 Analyze Board';
   }
 }
 
 function showBoardResult(result) {
   const conf = result.confidence || '?';
-  const icon = {high:'🟢', medium:'🟡', low:'🔴'}[conf] || '⚪';
+  const icon = {high: '🟢', medium: '🟡', low: '🔴'}[conf] || '⚪';
   document.getElementById('conf-badge').textContent = `${icon} ${conf}`;
   document.getElementById('orientation-note').textContent = result.orientation_note || '';
   document.getElementById('p1-color').textContent = result.player1_color || '?';
@@ -322,18 +276,17 @@ function showPositionTable(result) {
   const p2 = result.player2_color || 'Player 2';
   const rows = [];
   const board = result.board || {};
-  for (const pt of Object.keys(board).sort((a,b)=>+a-+b)) {
-    const [c1,c2] = board[pt];
-    if (c1 || c2) rows.push([pt, c1||'', c2||'']);
+  for (const pt of Object.keys(board).sort((a, b) => +a - +b)) {
+    const [c1, c2] = board[pt];
+    if (c1 || c2) rows.push([pt, c1 || '', c2 || '']);
   }
-  const [p1b,p2b] = result.bar || [0,0];
-  if (p1b||p2b) rows.push(['Bar', p1b||'', p2b||'']);
-  const [p1o,p2o] = result.off || [0,0];
-  if (p1o||p2o) rows.push(['Off', p1o||'', p2o||'']);
-
-  if (!rows.length) { document.getElementById('section-position').style.display='none'; return; }
+  const [p1b, p2b] = result.bar || [0, 0];
+  if (p1b || p2b) rows.push(['Bar', p1b || '', p2b || '']);
+  const [p1o, p2o] = result.off || [0, 0];
+  if (p1o || p2o) rows.push(['Off', p1o || '', p2o || '']);
+  if (!rows.length) { document.getElementById('section-position').style.display = 'none'; return; }
   let html = `<table><tr><th>Point</th><th>${p1}</th><th>${p2}</th></tr>`;
-  for (const [pt,c1,c2] of rows) html += `<tr><td>${pt}</td><td>${c1}</td><td>${c2}</td></tr>`;
+  for (const [pt, c1, c2] of rows) html += `<tr><td>${pt}</td><td>${c1}</td><td>${c2}</td></tr>`;
   html += '</table>';
   document.getElementById('position-table').innerHTML = html;
   document.getElementById('section-position').style.display = '';
@@ -341,25 +294,20 @@ function showPositionTable(result) {
 
 async function generateIds() {
   if (!boardResult) return;
-  const yourColor = document.querySelector('input[name=your_color]:checked').value;
-  const whosTurn = document.querySelector('input[name=whos_turn]:checked').value;
-  const cubeOwner = document.querySelector('input[name=cube_owner]:checked').value;
-  const cubeValue = parseInt(document.querySelector('input[name=cube_value]:checked').value);
-
   const payload = {
     result: boardResult,
-    analysis_enabled: document.getElementById('analysis_enabled').checked,
-    analysis_plies: parseInt(document.getElementById('analysis_plies').value),
+    analysis_enabled: analysisEnabled,
+    analysis_plies: analysisPlies,
     form: {
-      your_color: yourColor,
-      whos_turn: whosTurn,
-      cube_owner: cubeOwner,
-      cube_value: cubeValue,
-      my_score: parseInt(document.getElementById('my_score').value)||0,
-      opp_score: parseInt(document.getElementById('opp_score').value)||0,
-      match_length: parseInt(document.getElementById('match_length').value)||0,
-      dice: document.getElementById('dice_input').value.trim(),
-      is_crawford: document.getElementById('is_crawford').checked,
+      your_color:   document.querySelector('input[name=your_color]:checked').value,
+      whos_turn:    document.querySelector('input[name=whos_turn]:checked').value,
+      cube_owner:   document.querySelector('input[name=cube_owner]:checked').value,
+      cube_value:   parseInt(document.querySelector('input[name=cube_value]:checked').value),
+      my_score:     parseInt(document.getElementById('my_score').value) || 0,
+      opp_score:    parseInt(document.getElementById('opp_score').value) || 0,
+      match_length: parseInt(document.getElementById('match_length').value) || 0,
+      dice:         document.getElementById('dice_input').value.trim(),
+      is_crawford:  document.getElementById('is_crawford').checked,
     }
   };
 
@@ -368,7 +316,11 @@ async function generateIds() {
   btn.innerHTML = '<span class="spinner"></span>Generating…';
 
   try {
-    const resp = await fetch('/generate-ids', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    const resp = await fetch('/generate-ids', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
     const data = await resp.json();
     if (!resp.ok) { alert(data.error || 'Failed'); return; }
     document.getElementById('xgid-out').textContent = data.xgid;
@@ -382,7 +334,7 @@ async function generateIds() {
 }
 
 function showAnalysis(data) {
-  const sec = document.getElementById('section-analysis');
+  const sec     = document.getElementById('section-analysis');
   const content = document.getElementById('analysis-content');
   if (data.gnubg_error) {
     content.innerHTML = `<div class="alert error">gnubg error: ${data.gnubg_error}</div>`;
@@ -401,9 +353,6 @@ function showAnalysis(data) {
     sec.style.display = 'none';
   }
 }
-
-document.getElementById('model').addEventListener('change', updateAnalyzeBtn);
-document.getElementById('provider').addEventListener('change', updateAnalyzeBtn);
 </script>
 </body>
 </html>

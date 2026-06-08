@@ -1,14 +1,11 @@
 """Snapgammon — Flask frontend."""
 
-import io
-import json
 import os
 
-from flask import Flask, render_template, request, jsonify, session
-from PIL import Image
+from flask import Flask, render_template, request, jsonify
 
 import config as cfg
-from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes, bgr_to_pil
+from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes
 from vision.board_analyzer import analyze_board, claude_result_to_board
 from xgid import generate_xgid
 from gnubg_id import generate_gnubg_id
@@ -39,36 +36,49 @@ def _get_gnubg(analysis_cfg: dict):
         return None, _gnubg_error
 
 
+def _provider_ready() -> tuple[str, str, str, str | None]:
+    """Return (provider_name, api_key, model, error_or_None)."""
+    provider_name = app_cfg.get("provider", "gemini")
+    provider_cfg = app_cfg.get(provider_name, {})
+    api_key = provider_cfg.get("api_key") or os.environ.get(
+        "ANTHROPIC_API_KEY" if provider_name == "anthropic" else "GEMINI_API_KEY", ""
+    )
+    model = provider_cfg.get("model") or cfg.PROVIDER_MODELS.get(provider_name, [""])[0]
+    if not api_key:
+        return provider_name, "", model, f"No API key configured for {provider_name}. Edit config.json."
+    return provider_name, api_key, model, None
+
+
 @app.route("/", methods=["GET"])
 def index():
+    provider_name, _, model, key_error = _provider_ready()
+    analysis_cfg = app_cfg.get("analysis", {})
     return render_template("index.html",
-        provider_models=cfg.PROVIDER_MODELS,
-        default_provider=app_cfg.get("provider", "gemini"),
-        default_model=app_cfg.get(app_cfg.get("provider", "gemini"), {}).get("model", ""),
-        analysis_enabled=app_cfg.get("analysis", {}).get("enabled", False),
-        analysis_plies=app_cfg.get("analysis", {}).get("plies", 2),
+        provider=provider_name,
+        model=model,
+        key_error=key_error,
+        analysis_enabled=analysis_cfg.get("enabled", False),
+        analysis_plies=int(analysis_cfg.get("plies", 2)),
     )
 
 
 @app.route("/analyze-image", methods=["POST"])
 def analyze_image():
-    provider_name = request.form.get("provider", "gemini")
-    api_key = request.form.get("api_key", "").strip()
-    model = request.form.get("model", "")
-    preprocess = request.form.get("preprocess", "true") == "true"
+    provider_name, api_key, model, key_error = _provider_ready()
+    if key_error:
+        return jsonify(error=key_error), 500
 
-    if not api_key:
-        return jsonify(error="API key required"), 400
+    preprocess = request.form.get("preprocess", "true") == "true"
 
     f = request.files.get("image")
     if not f:
         return jsonify(error="No image uploaded"), 400
 
     raw_bytes = f.read()
+    img = load_image(raw_bytes)
 
-    bgr = load_image(raw_bytes)
     if preprocess:
-        warped, warp_ok = detect_and_warp(bgr)
+        warped, warp_ok = detect_and_warp(img)
         send_bytes = bgr_to_jpeg_bytes(warped)
         warp_msg = "Board detected and straightened" if warp_ok else "Board outline not found — sent full image"
     else:
@@ -124,7 +134,6 @@ def generate_ids():
 
     xgid = generate_xgid(board, match)
     gnubg_id = generate_gnubg_id(board, match)
-
     response = {"xgid": xgid, "gnubg_id": gnubg_id}
 
     analysis_cfg = app_cfg.get("analysis", {})
