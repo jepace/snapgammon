@@ -11,9 +11,11 @@ mkdir -p "$DEST"
 
 rsync -av --delete \
     --exclude='.git/' \
+    --exclude='.gitignore' \
     --exclude='__pycache__/' \
     --exclude='*.pyc' \
     --exclude='.venv/' \
     --exclude='config.json' \
     --exclude='data/' \
+    --exclude='deploy.sh' \
     ./ "$DEST/"
