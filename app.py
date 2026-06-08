@@ -1,9 +1,10 @@
-"""Snapgammon — snap a backgammon board, get an XGID string."""
+"""Snapgammon — Flask frontend."""
 
 import io
+import json
 import os
 
-import streamlit as st
+from flask import Flask, render_template, request, jsonify, session
 from PIL import Image
 
 import config as cfg
@@ -12,265 +13,140 @@ from vision.board_analyzer import analyze_board, claude_result_to_board
 from xgid import generate_xgid
 from gnubg_id import generate_gnubg_id
 
-# ── Page config ───────────────────────────────────────────────────────────────
-
-st.set_page_config(
-    page_title="Snapgammon",
-    page_icon="🎲",
-    layout="centered",
-    initial_sidebar_state="collapsed",
-)
-
-# ── Load config ───────────────────────────────────────────────────────────────
+app = Flask(__name__)
+app.secret_key = os.environ.get("FLASK_SECRET", os.urandom(24))
 
 app_cfg = cfg.load()
 
-# ── Sidebar ───────────────────────────────────────────────────────────────────
+# gnubg engine — one instance per process
+_gnubg = None
+_gnubg_error = None
 
-with st.sidebar:
-    st.header("Provider")
 
-    provider_name = st.selectbox(
-        "Vision provider",
-        list(cfg.PROVIDER_MODELS.keys()),
-        index=list(cfg.PROVIDER_MODELS.keys()).index(app_cfg.get("provider", "gemini")),
-        format_func=str.capitalize,
+def _get_gnubg(analysis_cfg: dict):
+    global _gnubg, _gnubg_error
+    if _gnubg is not None:
+        return _gnubg, None
+    try:
+        from analysis.gnubg_engine import GnubgEngine
+        _gnubg = GnubgEngine(
+            gnubg_path=analysis_cfg.get("gnubg_path", "gnubg"),
+            default_plies=int(analysis_cfg.get("plies", 2)),
+        )
+        return _gnubg, None
+    except Exception as exc:
+        _gnubg_error = str(exc)
+        return None, _gnubg_error
+
+
+@app.route("/", methods=["GET"])
+def index():
+    return render_template("index.html",
+        provider_models=cfg.PROVIDER_MODELS,
+        default_provider=app_cfg.get("provider", "gemini"),
+        default_model=app_cfg.get(app_cfg.get("provider", "gemini"), {}).get("model", ""),
+        analysis_enabled=app_cfg.get("analysis", {}).get("enabled", False),
+        analysis_plies=app_cfg.get("analysis", {}).get("plies", 2),
     )
 
-    provider_cfg = app_cfg.get(provider_name, {})
-    env_key = os.environ.get(
-        "ANTHROPIC_API_KEY" if provider_name == "anthropic" else "GEMINI_API_KEY", ""
-    )
-    api_key = st.text_input(
-        "API key",
-        type="password",
-        value=provider_cfg.get("api_key") or env_key,
-        help="Gemini: aistudio.google.com  |  Anthropic: console.anthropic.com",
-    )
 
-    default_model = provider_cfg.get("model") or cfg.PROVIDER_MODELS[provider_name][0]
-    model_options = cfg.PROVIDER_MODELS[provider_name]
-    if default_model not in model_options:
-        model_options = [default_model] + model_options
-    model = st.selectbox("Model", model_options)
+@app.route("/analyze-image", methods=["POST"])
+def analyze_image():
+    provider_name = request.form.get("provider", "gemini")
+    api_key = request.form.get("api_key", "").strip()
+    model = request.form.get("model", "")
+    preprocess = request.form.get("preprocess", "true") == "true"
 
-    st.divider()
-    preprocess = st.toggle("Auto-warp board", value=True)
+    if not api_key:
+        return jsonify(error="API key required"), 400
 
-    st.divider()
-    analysis_cfg = app_cfg.get("analysis", {})
-    analysis_enabled = st.toggle(
-        "gnubg analysis",
-        value=analysis_cfg.get("enabled", False),
-        help="Requires gnubg installed on the server.",
-    )
-    analysis_plies = st.slider("Analysis depth (plies)", 0, 3, int(analysis_cfg.get("plies", 2)))
+    f = request.files.get("image")
+    if not f:
+        return jsonify(error="No image uploaded"), 400
 
-# ── gnubg engine (one per server process, kept alive in session state) ────────
+    raw_bytes = f.read()
 
-if analysis_enabled:
-    if "gnubg" not in st.session_state:
-        try:
-            from analysis.gnubg_engine import GnubgEngine
-            gnubg_path = analysis_cfg.get("gnubg_path", "gnubg")
-            st.session_state.gnubg = GnubgEngine(gnubg_path=gnubg_path, default_plies=analysis_plies)
-        except Exception as exc:
-            st.session_state.gnubg = None
-            st.session_state.gnubg_error = str(exc)
-
-# ── Header ────────────────────────────────────────────────────────────────────
-
-st.title("🎲 Snapgammon")
-st.caption("Snap a backgammon board → instant XGID for eXtreme Gammon")
-
-# ── Image input ───────────────────────────────────────────────────────────────
-
-tab_cam, tab_upload = st.tabs(["📷 Camera", "📁 Upload"])
-with tab_cam:
-    cam_img = st.camera_input("Point at the board and tap")
-with tab_upload:
-    up_img = st.file_uploader("Upload a photo", type=["jpg", "jpeg", "png", "webp"])
-
-image_file = cam_img or up_img
-
-if not image_file:
-    st.stop()
-
-if not api_key:
-    st.warning(
-        "Add an API key in the sidebar.  \n"
-        "**Gemini** (recommended): free tier at aistudio.google.com  \n"
-        "**Anthropic**: pay-per-use at console.anthropic.com"
-    )
-    st.stop()
-
-# ── Preprocess ────────────────────────────────────────────────────────────────
-
-raw_bytes = image_file.read()
-
-with st.spinner("Preparing image…"):
     bgr = load_image(raw_bytes)
     if preprocess:
         warped, warp_ok = detect_and_warp(bgr)
         send_bytes = bgr_to_jpeg_bytes(warped)
-        preview_img = bgr_to_pil(warped)
-        if warp_ok:
-            st.success("Board detected and straightened ✓", icon="✅")
-        else:
-            st.info("Board outline not found — sending full image.", icon="ℹ️")
+        warp_msg = "Board detected and straightened" if warp_ok else "Board outline not found — sent full image"
     else:
         send_bytes = raw_bytes
-        preview_img = Image.open(io.BytesIO(raw_bytes))
+        warp_msg = ""
 
-with st.expander("Preview", expanded=False):
-    st.image(preview_img, use_container_width=True)
+    try:
+        provider = cfg.make_provider(provider_name, api_key, model)
+        result = analyze_board(send_bytes, provider)
+    except Exception as exc:
+        return jsonify(error=f"Vision analysis failed: {exc}"), 500
 
-# ── Board analysis (vision model) ─────────────────────────────────────────────
+    return jsonify(result=result, warp_msg=warp_msg)
 
-if "board_result" not in st.session_state:
-    st.session_state.board_result = None
 
-if st.button(
-    f"🔍 Analyze Board  ({provider_name.capitalize()} / {model})",
-    type="primary",
-    use_container_width=True,
-):
-    with st.spinner(f"Asking {provider_name.capitalize()} to read the board…"):
-        try:
-            provider = cfg.make_provider(provider_name, api_key, model)
-            st.session_state.board_result = analyze_board(send_bytes, provider)
-        except Exception as exc:
-            st.error(f"Vision analysis failed: {exc}")
-            st.stop()
+@app.route("/generate-ids", methods=["POST"])
+def generate_ids():
+    data = request.get_json()
+    result = data["result"]
+    form = data["form"]
 
-if st.session_state.board_result is None:
-    st.stop()
+    i_am_p1 = form["your_color"] == "p1"
+    i_am_on_roll = form["whos_turn"] == "me"
+    player_is_p1 = i_am_p1 if i_am_on_roll else not i_am_p1
 
-result = st.session_state.board_result
+    board = claude_result_to_board(result, player_is_p1=player_is_p1)
 
-# ── Confidence ────────────────────────────────────────────────────────────────
-
-st.divider()
-col_conf, col_note = st.columns([1, 2])
-confidence = result.get("confidence", "?")
-conf_icon = {"high": "🟢", "medium": "🟡", "low": "🔴"}.get(confidence, "⚪")
-col_conf.metric("Confidence", f"{conf_icon} {confidence}")
-if result.get("orientation_note"):
-    col_note.caption(f"ℹ️ {result['orientation_note']}")
-
-p1_color = result.get("player1_color", "Player 1")
-p2_color = result.get("player2_color", "Player 2")
-
-# ── Match details form ────────────────────────────────────────────────────────
-
-st.subheader("Match details")
-st.caption("The photo can't show score or cube — fill these in.")
-
-with st.form("match_form"):
-    col_a, col_b = st.columns(2)
-    with col_a:
-        your_color = st.radio("Your checkers", [f"Player 1 ({p1_color})", f"Player 2 ({p2_color})"])
-        whos_turn = st.radio("On roll", ["Me", "Opponent"])
-    with col_b:
-        my_score = st.number_input("My score", min_value=0, max_value=50, value=0, step=1)
-        opp_score = st.number_input("Opp score", min_value=0, max_value=50, value=0, step=1)
-        match_length = st.number_input("Match length (0 = money)", min_value=0, max_value=99, value=0, step=1)
-
-    col_c, col_d = st.columns(2)
-    with col_c:
-        cube_value = st.select_slider("Cube", options=[1, 2, 4, 8, 16, 32, 64], value=1)
-        cube_owner_label = st.radio("Cube owned by", ["Center", "Me", "Opponent"])
-    with col_d:
-        dice_input = st.text_input("Dice rolled (e.g. 31)", value="", max_chars=2, placeholder="31")
-        is_crawford = st.checkbox("Crawford game")
-
-    submitted = st.form_submit_button("Generate XGID", type="primary", use_container_width=True)
-
-if not submitted:
-    st.stop()
-
-# ── Build position ────────────────────────────────────────────────────────────
-
-i_am_p1 = your_color.startswith("Player 1")
-i_am_on_roll = whos_turn == "Me"
-player_is_p1 = i_am_p1 if i_am_on_roll else not i_am_p1
-
-board = claude_result_to_board(result, player_is_p1=player_is_p1)
-
-cube_owner_map = {"Center": 0, "Me": 1 if i_am_on_roll else -1, "Opponent": -1 if i_am_on_roll else 1}
-dice = dice_input.strip() if (dice_input.strip().isdigit() and len(dice_input.strip()) == 2) else "00"
-p1_score, p2_score = (my_score, opp_score) if i_am_on_roll else (opp_score, my_score)
-
-match = {
-    "cube_value": cube_value,
-    "cube_owner": cube_owner_map[cube_owner_label],
-    "turn": 1,
-    "dice": dice,
-    "p1_score": p1_score,
-    "p2_score": p2_score,
-    "is_crawford": is_crawford,
-    "match_length": match_length,
-}
-
-xgid  = generate_xgid(board, match)
-gnubg_id = generate_gnubg_id(board, match)
-
-# ── IDs ───────────────────────────────────────────────────────────────────────
-
-st.divider()
-col_xg, col_gnu = st.columns(2)
-with col_xg:
-    st.subheader("eXtreme Gammon")
-    st.code(xgid, language=None)
-    st.caption("Ctrl+V in XG, or File → Import → Position from Clipboard.")
-with col_gnu:
-    st.subheader("GNU Backgammon")
-    st.code(gnubg_id, language=None)
-
-# ── gnubg move analysis ───────────────────────────────────────────────────────
-
-if analysis_enabled:
-    st.divider()
-    st.subheader("Best moves")
-
-    engine = st.session_state.get("gnubg")
-    if engine is None:
-        st.error(f"gnubg failed to start: {st.session_state.get('gnubg_error', 'unknown error')}")
-    elif dice == "00":
-        st.info("Enter the dice roll above to get move suggestions.", icon="🎲")
+    cube_owner_raw = form["cube_owner"]
+    if cube_owner_raw == "center":
+        cube_owner = 0
+    elif cube_owner_raw == "me":
+        cube_owner = 1 if i_am_on_roll else -1
     else:
-        with st.spinner("Asking gnubg…"):
+        cube_owner = -1 if i_am_on_roll else 1
+
+    dice_input = form.get("dice", "").strip()
+    dice = dice_input if (dice_input.isdigit() and len(dice_input) == 2) else "00"
+
+    my_score = int(form.get("my_score", 0))
+    opp_score = int(form.get("opp_score", 0))
+    p1_score, p2_score = (my_score, opp_score) if i_am_on_roll else (opp_score, my_score)
+
+    match = {
+        "cube_value": int(form.get("cube_value", 1)),
+        "cube_owner": cube_owner,
+        "turn": 1,
+        "dice": dice,
+        "p1_score": p1_score,
+        "p2_score": p2_score,
+        "is_crawford": form.get("is_crawford", False),
+        "match_length": int(form.get("match_length", 0)),
+    }
+
+    xgid = generate_xgid(board, match)
+    gnubg_id = generate_gnubg_id(board, match)
+
+    response = {"xgid": xgid, "gnubg_id": gnubg_id}
+
+    analysis_cfg = app_cfg.get("analysis", {})
+    if data.get("analysis_enabled") and dice != "00":
+        plies = int(data.get("analysis_plies", analysis_cfg.get("plies", 2)))
+        engine, err = _get_gnubg(analysis_cfg)
+        if err:
+            response["gnubg_error"] = err
+        elif engine:
             try:
-                analysis = engine.analyze(gnubg_id, plies=analysis_plies)
+                analysis = engine.analyze(gnubg_id, plies=plies)
+                response["moves"] = [
+                    {"rank": m.rank, "notation": m.notation, "equity": m.equity}
+                    for m in analysis.moves[:5]
+                ]
+                response["cube_action"] = analysis.cube_action
             except Exception as exc:
-                st.error(f"gnubg error: {exc}")
-                analysis = None
+                response["gnubg_error"] = str(exc)
 
-        if analysis:
-            if analysis.cube_action:
-                st.info(f"Cube: **{analysis.cube_action}**", icon="🎲")
-            if analysis.moves:
-                for m in analysis.moves[:5]:
-                    cols = st.columns([1, 5, 2])
-                    cols[0].markdown("🥇" if m.rank == 1 else f"{m.rank}.")
-                    cols[1].markdown(f"**{m.notation}**")
-                    cols[2].markdown(f"`{m.equity:+.3f}`")
-            else:
-                st.warning("gnubg returned no moves — check the dice are set correctly.")
+    return jsonify(response)
 
-# ── Detected position ─────────────────────────────────────────────────────────
 
-st.subheader("Detected position")
-occupied = {pt: c for pt, c in result["board"].items() if c[0] > 0 or c[1] > 0}
-if occupied:
-    rows = []
-    for pt in sorted(occupied, key=lambda x: int(x)):
-        p1, p2 = occupied[pt]
-        rows.append({"Point": pt, p1_color: p1 or "", p2_color: p2 or ""})
-    p1b, p2b = result["bar"]
-    if p1b or p2b:
-        rows.append({"Point": "Bar", p1_color: p1b or "", p2_color: p2b or ""})
-    p1o, p2o = result.get("off", [0, 0])
-    if p1o or p2o:
-        rows.append({"Point": "Off", p1_color: p1o or "", p2_color: p2o or ""})
-    st.dataframe(rows, hide_index=True, use_container_width=True)
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 8080))
+    app.run(host="0.0.0.0", port=port)

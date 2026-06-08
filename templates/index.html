@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snapgammon 🎲</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #e8e8e8; max-width: 680px; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.8rem; margin: 1rem 0 .25rem; }
+  h2 { font-size: 1.1rem; margin: 1.25rem 0 .5rem; color: #aaa; }
+  .caption { font-size: .85rem; color: #888; margin-bottom: 1rem; }
+  details { border: 1px solid #333; border-radius: 6px; margin: .75rem 0; }
+  summary { padding: .6rem .9rem; cursor: pointer; font-size: .9rem; color: #aaa; }
+  details[open] summary { border-bottom: 1px solid #333; }
+  .inner { padding: .75rem .9rem; }
+  label { display: block; font-size: .85rem; color: #aaa; margin-bottom: .25rem; }
+  input[type=text], input[type=password], select { width: 100%; padding: .5rem .7rem; background: #1a1a1a; border: 1px solid #444; border-radius: 5px; color: #e8e8e8; font-size: .9rem; margin-bottom: .75rem; }
+  input[type=number] { width: 100%; padding: .5rem .7rem; background: #1a1a1a; border: 1px solid #444; border-radius: 5px; color: #e8e8e8; font-size: .9rem; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-bottom: .75rem; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .75rem; margin-bottom: .75rem; }
+  .radio-group label { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; color: #e8e8e8; margin-right: 1rem; margin-bottom: .5rem; }
+  .radio-group input[type=radio] { accent-color: #6a9fff; }
+  input[type=checkbox] { accent-color: #6a9fff; margin-right: .4rem; }
+  .toggle-label { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: #aaa; cursor: pointer; margin-bottom: .5rem; }
+  .toggle-label input[type=checkbox] { width: 1rem; height: 1rem; }
+  button { width: 100%; padding: .75rem; background: #1a6ef5; border: none; border-radius: 6px; color: #fff; font-size: 1rem; cursor: pointer; margin-top: .5rem; }
+  button:disabled { background: #333; color: #666; cursor: not-allowed; }
+  button.secondary { background: #2a2a2a; border: 1px solid #444; }
+  .tabs { display: flex; gap: 0; margin-bottom: .75rem; border-bottom: 1px solid #333; }
+  .tab { padding: .5rem 1rem; cursor: pointer; font-size: .9rem; color: #888; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab.active { color: #e8e8e8; border-color: #6a9fff; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  #camera-preview { width: 100%; border-radius: 6px; display: none; margin-top: .5rem; }
+  #snap-btn { display: none; }
+  .alert { padding: .6rem .9rem; border-radius: 5px; margin: .5rem 0; font-size: .9rem; }
+  .alert.info { background: #1a2e4a; border: 1px solid #2a4a7a; color: #7ab8ff; }
+  .alert.success { background: #0f2e1a; border: 1px solid #1a5a30; color: #4dcc80; }
+  .alert.error { background: #2e0f0f; border: 1px solid #5a1a1a; color: #ff6b6b; }
+  .alert.warn { background: #2e2000; border: 1px solid #5a4000; color: #ffcc44; }
+  code { display: block; font-family: monospace; font-size: 1rem; padding: .75rem; background: #1a1a1a; border: 1px solid #333; border-radius: 5px; word-break: break-all; user-select: all; margin: .5rem 0 .75rem; }
+  #preview-img { width: 100%; border-radius: 6px; margin-top: .5rem; }
+  .move-row { display: flex; align-items: center; gap: .75rem; padding: .4rem 0; border-bottom: 1px solid #222; }
+  .move-rank { width: 1.5rem; text-align: center; font-size: .9rem; }
+  .move-notation { flex: 1; font-weight: 600; }
+  .move-equity { font-family: monospace; font-size: .9rem; color: #aaa; }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: .5rem; }
+  th { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #333; color: #888; }
+  td { padding: .35rem .6rem; border-bottom: 1px solid #1e1e1e; }
+  #section-ids, #section-analysis, #section-position { display: none; }
+  .spinner { display: inline-block; width: 1rem; height: 1rem; border: 2px solid #444; border-top-color: #6a9fff; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: .4rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .divider { border: none; border-top: 1px solid #2a2a2a; margin: 1.25rem 0; }
+  .conf-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; }
+  .conf-badge { font-size: .95rem; font-weight: 600; }
+  .cube-options { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .75rem; }
+  .cube-options label { display: flex; align-items: center; gap: .3rem; padding: .3rem .6rem; border: 1px solid #444; border-radius: 4px; cursor: pointer; font-size: .9rem; color: #ccc; margin: 0; }
+  .cube-options input[type=radio] { accent-color: #6a9fff; }
+  .cube-options label:has(input:checked) { border-color: #6a9fff; background: #0d1e3a; }
+</style>
+</head>
+<body>
+
+<h1>🎲 Snapgammon</h1>
+<p class="caption">Snap a backgammon board → instant XGID for eXtreme Gammon</p>
+
+<!-- Settings -->
+<details>
+  <summary>⚙️ Settings</summary>
+  <div class="inner">
+    <label>Vision provider</label>
+    <select id="provider" onchange="onProviderChange()">
+      {% for p in provider_models %}
+      <option value="{{ p }}" {% if p == default_provider %}selected{% endif %}>{{ p|capitalize }}</option>
+      {% endfor %}
+    </select>
+    <label>API key</label>
+    <input type="password" id="api_key" placeholder="Paste your API key">
+    <label>Model</label>
+    <select id="model">
+      {% for p, models in provider_models.items() %}
+      {% for m in models %}
+      <option value="{{ m }}" data-provider="{{ p }}" {% if m == default_model %}selected{% endif %}>{{ m }}</option>
+      {% endfor %}
+      {% endfor %}
+    </select>
+    <hr class="divider">
+    <label class="toggle-label"><input type="checkbox" id="preprocess" checked> Auto-warp board</label>
+    <label class="toggle-label"><input type="checkbox" id="analysis_enabled" {% if analysis_enabled %}checked{% endif %}> gnubg analysis</label>
+    <label>Analysis depth (plies)</label>
+    <input type="number" id="analysis_plies" min="0" max="3" value="{{ analysis_plies }}" style="width:5rem">
+  </div>
+</details>
+
+<!-- Image input -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('upload')">📁 Upload</div>
+  <div class="tab" onclick="switchTab('camera')">📷 Camera</div>
+</div>
+
+<div id="tab-upload" class="tab-panel active">
+  <input type="file" id="file-input" accept="image/*" onchange="onFileSelected(this)">
+</div>
+<div id="tab-camera" class="tab-panel">
+  <button class="secondary" onclick="startCamera()">Start camera</button>
+  <video id="camera-preview" autoplay playsinline></video>
+  <button id="snap-btn" onclick="snapPhoto()">📸 Snap</button>
+  <canvas id="snap-canvas" style="display:none"></canvas>
+</div>
+
+<div id="msg-image"></div>
+
+<details id="preview-details" style="display:none">
+  <summary>Preview</summary>
+  <div class="inner"><img id="preview-img"></div>
+</details>
+
+<button id="analyze-btn" disabled onclick="analyzeImage()">🔍 Analyze Board</button>
+
+<!-- Board result + match form -->
+<div id="section-form" style="display:none">
+  <hr class="divider">
+  <div class="conf-row">
+    <span id="conf-badge" class="conf-badge"></span>
+    <span id="orientation-note" style="font-size:.85rem;color:#888"></span>
+  </div>
+
+  <h2>Match details</h2>
+  <p class="caption">The photo can't show score or cube — fill these in.</p>
+
+  <div class="row">
+    <div>
+      <label>Your checkers</label>
+      <div class="radio-group">
+        <label><input type="radio" name="your_color" value="p1" checked> Player 1 (<span id="p1-color">?</span>)</label><br>
+        <label><input type="radio" name="your_color" value="p2"> Player 2 (<span id="p2-color">?</span>)</label>
+      </div>
+    </div>
+    <div>
+      <label>On roll</label>
+      <div class="radio-group">
+        <label><input type="radio" name="whos_turn" value="me" checked> Me</label><br>
+        <label><input type="radio" name="whos_turn" value="opp"> Opponent</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="row3">
+    <div><label>My score</label><input type="number" id="my_score" min="0" max="50" value="0"></div>
+    <div><label>Opp score</label><input type="number" id="opp_score" min="0" max="50" value="0"></div>
+    <div><label>Match length (0=money)</label><input type="number" id="match_length" min="0" max="99" value="0"></div>
+  </div>
+
+  <label>Cube</label>
+  <div class="cube-options">
+    {% for v in [1,2,4,8,16,32,64] %}
+    <label><input type="radio" name="cube_value" value="{{ v }}" {% if v == 1 %}checked{% endif %}> {{ v }}</label>
+    {% endfor %}
+  </div>
+
+  <div class="row">
+    <div>
+      <label>Cube owned by</label>
+      <div class="radio-group">
+        <label><input type="radio" name="cube_owner" value="center" checked> Center</label>
+        <label><input type="radio" name="cube_owner" value="me"> Me</label>
+        <label><input type="radio" name="cube_owner" value="opp"> Opponent</label>
+      </div>
+    </div>
+    <div>
+      <label>Dice rolled (e.g. 31)</label>
+      <input type="text" id="dice_input" maxlength="2" placeholder="31">
+      <label><input type="checkbox" id="is_crawford"> Crawford game</label>
+    </div>
+  </div>
+
+  <button onclick="generateIds()">Generate XGID</button>
+</div>
+
+<!-- IDs output -->
+<div id="section-ids">
+  <hr class="divider">
+  <div class="row">
+    <div>
+      <h2>eXtreme Gammon</h2>
+      <code id="xgid-out"></code>
+      <p class="caption">Ctrl+V in XG, or File → Import → Position from Clipboard.</p>
+    </div>
+    <div>
+      <h2>GNU Backgammon</h2>
+      <code id="gnubg-out"></code>
+    </div>
+  </div>
+</div>
+
+<!-- gnubg analysis -->
+<div id="section-analysis">
+  <hr class="divider">
+  <h2>Best moves</h2>
+  <div id="analysis-content"></div>
+</div>
+
+<!-- Detected position table -->
+<div id="section-position">
+  <h2>Detected position</h2>
+  <div id="position-table"></div>
+</div>
+
+<script>
+const providerModels = {{ provider_models | tojson }};
+let boardResult = null;
+let imageFile = null;
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['upload','camera'][i] === name));
+  document.querySelectorAll('.tab-panel').forEach((p,i) => p.classList.toggle('active', ['tab-upload','tab-camera'][i] === 'tab-'+name));
+}
+
+function onProviderChange() {
+  const p = document.getElementById('provider').value;
+  const sel = document.getElementById('model');
+  Array.from(sel.options).forEach(o => o.style.display = o.dataset.provider === p ? '' : 'none');
+  const first = Array.from(sel.options).find(o => o.dataset.provider === p);
+  if (first) sel.value = first.value;
+}
+onProviderChange();
+
+function onFileSelected(input) {
+  if (!input.files.length) return;
+  imageFile = input.files[0];
+  const url = URL.createObjectURL(imageFile);
+  document.getElementById('preview-img').src = url;
+  document.getElementById('preview-details').style.display = '';
+  document.getElementById('analyze-btn').disabled = false;
+  setMsg('msg-image', '');
+  updateAnalyzeBtn();
+}
+
+let stream = null;
+async function startCamera() {
+  stream = await navigator.mediaDevices.getUserMedia({video: {facingMode:'environment'}});
+  const vid = document.getElementById('camera-preview');
+  vid.srcObject = stream;
+  vid.style.display = 'block';
+  document.getElementById('snap-btn').style.display = 'block';
+}
+function snapPhoto() {
+  const vid = document.getElementById('camera-preview');
+  const canvas = document.getElementById('snap-canvas');
+  canvas.width = vid.videoWidth; canvas.height = vid.videoHeight;
+  canvas.getContext('2d').drawImage(vid, 0, 0);
+  canvas.toBlob(blob => {
+    imageFile = blob;
+    const url = URL.createObjectURL(blob);
+    document.getElementById('preview-img').src = url;
+    document.getElementById('preview-details').style.display = '';
+    updateAnalyzeBtn();
+  }, 'image/jpeg', 0.92);
+}
+
+function updateAnalyzeBtn() {
+  const btn = document.getElementById('analyze-btn');
+  const p = document.getElementById('provider').value;
+  const m = document.getElementById('model').value;
+  btn.disabled = !imageFile;
+  if (imageFile) btn.textContent = `🔍 Analyze Board  (${capitalize(p)} / ${m})`;
+}
+function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function setMsg(id, html, cls='') {
+  const el = document.getElementById(id);
+  el.innerHTML = html ? `<div class="alert ${cls}">${html}</div>` : '';
+}
+
+async function analyzeImage() {
+  const apiKey = document.getElementById('api_key').value.trim();
+  if (!apiKey) { setMsg('msg-image', 'Add an API key in Settings.', 'warn'); return; }
+  if (!imageFile) return;
+
+  const btn = document.getElementById('analyze-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Analyzing…';
+
+  const fd = new FormData();
+  fd.append('image', imageFile, 'board.jpg');
+  fd.append('provider', document.getElementById('provider').value);
+  fd.append('api_key', apiKey);
+  fd.append('model', document.getElementById('model').value);
+  fd.append('preprocess', document.getElementById('preprocess').checked);
+
+  try {
+    const resp = await fetch('/analyze-image', {method:'POST', body:fd});
+    const data = await resp.json();
+    if (!resp.ok) { setMsg('msg-image', data.error || 'Analysis failed', 'error'); return; }
+    if (data.warp_msg) setMsg('msg-image', data.warp_msg, 'success');
+    boardResult = data.result;
+    showBoardResult(boardResult);
+  } catch(e) {
+    setMsg('msg-image', 'Network error: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    updateAnalyzeBtn();
+  }
+}
+
+function showBoardResult(result) {
+  const conf = result.confidence || '?';
+  const icon = {high:'🟢', medium:'🟡', low:'🔴'}[conf] || '⚪';
+  document.getElementById('conf-badge').textContent = `${icon} ${conf}`;
+  document.getElementById('orientation-note').textContent = result.orientation_note || '';
+  document.getElementById('p1-color').textContent = result.player1_color || '?';
+  document.getElementById('p2-color').textContent = result.player2_color || '?';
+  document.getElementById('section-form').style.display = '';
+  document.getElementById('section-ids').style.display = 'none';
+  document.getElementById('section-analysis').style.display = 'none';
+  showPositionTable(result);
+}
+
+function showPositionTable(result) {
+  const p1 = result.player1_color || 'Player 1';
+  const p2 = result.player2_color || 'Player 2';
+  const rows = [];
+  const board = result.board || {};
+  for (const pt of Object.keys(board).sort((a,b)=>+a-+b)) {
+    const [c1,c2] = board[pt];
+    if (c1 || c2) rows.push([pt, c1||'', c2||'']);
+  }
+  const [p1b,p2b] = result.bar || [0,0];
+  if (p1b||p2b) rows.push(['Bar', p1b||'', p2b||'']);
+  const [p1o,p2o] = result.off || [0,0];
+  if (p1o||p2o) rows.push(['Off', p1o||'', p2o||'']);
+
+  if (!rows.length) { document.getElementById('section-position').style.display='none'; return; }
+  let html = `<table><tr><th>Point</th><th>${p1}</th><th>${p2}</th></tr>`;
+  for (const [pt,c1,c2] of rows) html += `<tr><td>${pt}</td><td>${c1}</td><td>${c2}</td></tr>`;
+  html += '</table>';
+  document.getElementById('position-table').innerHTML = html;
+  document.getElementById('section-position').style.display = '';
+}
+
+async function generateIds() {
+  if (!boardResult) return;
+  const yourColor = document.querySelector('input[name=your_color]:checked').value;
+  const whosTurn = document.querySelector('input[name=whos_turn]:checked').value;
+  const cubeOwner = document.querySelector('input[name=cube_owner]:checked').value;
+  const cubeValue = parseInt(document.querySelector('input[name=cube_value]:checked').value);
+
+  const payload = {
+    result: boardResult,
+    analysis_enabled: document.getElementById('analysis_enabled').checked,
+    analysis_plies: parseInt(document.getElementById('analysis_plies').value),
+    form: {
+      your_color: yourColor,
+      whos_turn: whosTurn,
+      cube_owner: cubeOwner,
+      cube_value: cubeValue,
+      my_score: parseInt(document.getElementById('my_score').value)||0,
+      opp_score: parseInt(document.getElementById('opp_score').value)||0,
+      match_length: parseInt(document.getElementById('match_length').value)||0,
+      dice: document.getElementById('dice_input').value.trim(),
+      is_crawford: document.getElementById('is_crawford').checked,
+    }
+  };
+
+  const btn = event.target;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Generating…';
+
+  try {
+    const resp = await fetch('/generate-ids', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    const data = await resp.json();
+    if (!resp.ok) { alert(data.error || 'Failed'); return; }
+    document.getElementById('xgid-out').textContent = data.xgid;
+    document.getElementById('gnubg-out').textContent = data.gnubg_id;
+    document.getElementById('section-ids').style.display = '';
+    showAnalysis(data);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Generate XGID';
+  }
+}
+
+function showAnalysis(data) {
+  const sec = document.getElementById('section-analysis');
+  const content = document.getElementById('analysis-content');
+  if (data.gnubg_error) {
+    content.innerHTML = `<div class="alert error">gnubg error: ${data.gnubg_error}</div>`;
+    sec.style.display = '';
+  } else if (data.moves && data.moves.length) {
+    let html = '';
+    if (data.cube_action) html += `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
+    for (const m of data.moves) {
+      const medal = m.rank === 1 ? '🥇' : m.rank + '.';
+      const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
+      html += `<div class="move-row"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-equity">${eq}</span></div>`;
+    }
+    content.innerHTML = html;
+    sec.style.display = '';
+  } else {
+    sec.style.display = 'none';
+  }
+}
+
+document.getElementById('model').addEventListener('change', updateAnalyzeBtn);
+document.getElementById('provider').addEventListener('change', updateAnalyzeBtn);
+</script>
+</body>
+</html>
