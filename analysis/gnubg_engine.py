@@ -2,8 +2,8 @@
 
 gnubg is run in TTY mode (--tty) and kept alive across calls to avoid
 startup overhead.  Communication is plain stdin/stdout — gnubg emits a
-"gnubg> " prompt after every command, which we use as a synchronisation
-marker.
+state prompt after every command, which we use as a synchronisation marker.
+The prompt is always "(state) " e.g. "(No game) ", "(Moving) ", "(Cube action) ".
 
 gnubg command notes (tested against gnubg 1.06 / FreeBSD pkg):
   set board <14-char position-id>   — load checker positions
@@ -29,7 +29,10 @@ CMD_SET_NOISE   = "set evaluation noise 0"
 CMD_HINT        = "hint"
 CMD_QUIT        = "quit"
 
-GNUBG_PROMPT    = "gnubg> "
+# gnubg prompt is always "(state) " — never a fixed string.
+# e.g. "(No game) ", "(Moving) ", "(Cube action) "
+# We detect it by: buffer ends with ") " and contains at least one newline.
+_PROMPT_SUFFIX  = ") "
 
 
 @dataclass
@@ -90,8 +93,10 @@ class GnubgEngine:
                 self._q.put(None)  # EOF / process died
                 return
             buf += ch
-            if buf.endswith(GNUBG_PROMPT):
-                self._q.put(buf[: -len(GNUBG_PROMPT)])
+            # Prompt is "(state) " at start of a line — always ends with ") "
+            # and is preceded by at least one newline from the output above it.
+            if buf.endswith(_PROMPT_SUFFIX) and "\n" in buf:
+                self._q.put(buf)
                 buf = ""
 
     def _drain(self, timeout: float = 60) -> str:
