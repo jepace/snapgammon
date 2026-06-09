@@ -147,6 +147,7 @@
     <span id="checker-status"></span>
     <span><span id="p2-color-pip">P2</span>: <span class="pip-val" id="p2-pips">0</span> pips</span>
   </div>
+  <div id="board-display" style="margin:.5rem 0"></div>
   <div id="position-grid"></div>
 </div>
 
@@ -160,8 +161,8 @@
     <div>
       <label>Your checkers (which color?)</label>
       <div class="radio-group">
-        <label><input type="radio" name="your_color" value="p1" checked> <span id="p1-color">?</span></label><br>
-        <label><input type="radio" name="your_color" value="p2"> <span id="p2-color">?</span></label>
+        <label><input type="radio" name="your_color" value="p1" checked onchange="renderBoard()"> <span id="p1-color">?</span></label><br>
+        <label><input type="radio" name="your_color" value="p2" onchange="renderBoard()"> <span id="p2-color">?</span></label>
       </div>
     </div>
     <div>
@@ -246,6 +247,7 @@
 </div>
 {% endif %}
 
+<script src="{{ url_for('static', filename='board.js') }}"></script>
 <script>
 const analysisEnabled = {{ analysis_enabled | tojson }};
 const analysisPlies   = {{ analysis_plies }};
@@ -466,6 +468,16 @@ function renderPositionGrid(result) {
     el.addEventListener('input', onPositionEdit));
 
   updatePipCounts();
+  renderBoard();
+}
+
+function renderBoard() {
+  const el = document.getElementById('board-display');
+  if (!el || !boardResult) return;
+  const yc = document.querySelector('input[name=your_color]:checked')?.value || 'p1';
+  el.innerHTML = renderBoardSVG(boardResult, {
+    p1Color: boardResult.player1_color, p2Color: boardResult.player2_color, meIsP1: yc === 'p1',
+  });
 }
 
 function adj(btn, delta) {
@@ -484,6 +496,7 @@ function onPositionEdit(e) {
   else if (pt === 'off') boardResult.off[pl] = val;
   else boardResult.board[pt][pl] = val;
   updatePipCounts();
+  renderBoard();
   generateIds();
 }
 

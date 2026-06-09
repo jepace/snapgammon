@@ -184,6 +184,7 @@
         <span id="ckstat-{{ job.job_id }}"></span>
         <span><span id="p2lbl-{{ job.job_id }}">Opp</span>: <span class="pip-val" id="p2pip-{{ job.job_id }}">—</span> pips</span>
       </div>
+      <div id="board-{{ job.job_id }}" style="margin:.5rem 0"></div>
       <div id="pgrid-{{ job.job_id }}"></div>
 
       <div style="margin-top:.75rem;display:flex;align-items:flex-end;gap:.5rem">
@@ -220,6 +221,7 @@
 </div>
 {% endfor %}
 
+<script src="{{ url_for('static', filename='board.js') }}"></script>
 <script>
 const analysisEnabled = {{ analysis_enabled | tojson }};
 const analysisPlies   = {{ analysis_plies }};
@@ -341,6 +343,7 @@ function renderPositionGrid(jobId) {
     el.addEventListener('input', onPositionEdit));
 
   updatePipCounts(jobId);
+  renderBoard(jobId);
 }
 
 function adj(btn, delta) {
@@ -361,7 +364,18 @@ function onPositionEdit(e) {
   else if (pt === 'off') result.off[pl] = val;
   else result.board[pt][pl] = val;
   updatePipCounts(jobId);
+  renderBoard(jobId);
   generateIds(jobId);
+}
+
+function renderBoard(jobId) {
+  const el = document.getElementById('board-' + jobId);
+  if (!el || !boardResults[jobId]) return;
+  const yc = document.querySelector(`input[name="yc-${jobId}"]:checked`)?.value || 'p1';
+  const r = boardResults[jobId];
+  el.innerHTML = renderBoardSVG(r, {
+    p1Color: r.player1_color, p2Color: r.player2_color, meIsP1: yc === 'p1',
+  });
 }
 
 function calcPips(result) {
