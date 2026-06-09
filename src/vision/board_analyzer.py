@@ -71,9 +71,9 @@ Return ONLY valid JSON — no prose, no markdown fences:
     "23": [p1_count, p2_count],
     "24": [p1_count, p2_count]
   }},
-  "bar": [p1_bar_count, p2_bar_count],
-  "off": [p1_off_count, p2_off_count]
-}}"""
+  "bar": [p1_bar_count, p2_bar_count]
+}}
+Do NOT include an "off" field — borne-off counts are computed separately."""
 
 _RECHECK_PROMPT_BASE = """You analyzed this backgammon board but the result has the following errors:
 
@@ -108,25 +108,46 @@ def build_recheck_prompt(errors: list[str]) -> str:
     return _RECHECK_PROMPT_BASE.format(errors="\n".join(f"- {e}" for e in errors))
 
 
+def normalize_off(result: dict) -> dict:
+    """Set off counts to 15 - (board + bar) for each player.
+
+    The model cannot see borne-off checkers that are out of frame, so we
+    compute off as whatever is missing rather than trusting the model's guess.
+    Clamps to [0, 15] to handle slight overcounts gracefully.
+    """
+    board = result.get("board", {})
+    bar = result.get("bar", [0, 0])
+    visible1 = sum(int(v[0]) for v in board.values()) + int(bar[0])
+    visible2 = sum(int(v[1]) for v in board.values()) + int(bar[1])
+    result = dict(result)
+    result["off"] = [max(0, 15 - visible1), max(0, 15 - visible2)]
+    return result
+
+
 def validate_result(result: dict) -> list[str]:
-    """Return list of human-readable error strings. Empty list = valid."""
+    """Return list of human-readable error strings. Empty list = valid.
+
+    Only checks things that are actually detectable from the photo:
+    - No point holds both colors (structurally impossible in backgammon).
+    - Neither player has more than 15 visible checkers (overcounting).
+    The 15-checker total is NOT checked here — borne-off checkers may be
+    out of frame and are computed separately by normalize_off().
+    """
     errors = []
     board = result.get("board", {})
     bar = result.get("bar", [0, 0])
-    off = result.get("off", [0, 0])
-
-    t1 = sum(int(v[0]) for v in board.values()) + int(bar[0]) + int(off[0])
-    t2 = sum(int(v[1]) for v in board.values()) + int(bar[1]) + int(off[1])
-
-    if t1 != 15:
-        errors.append(f"Player 1 total is {t1} (must be 15)")
-    if t2 != 15:
-        errors.append(f"Player 2 total is {t2} (must be 15)")
 
     for pt, counts in board.items():
         c1, c2 = int(counts[0]), int(counts[1])
         if c1 > 0 and c2 > 0:
             errors.append(f"Point {pt} has both colors ({c1} P1, {c2} P2) — impossible")
+
+    visible1 = sum(int(v[0]) for v in board.values()) + int(bar[0])
+    visible2 = sum(int(v[1]) for v in board.values()) + int(bar[1])
+    if visible1 > 15:
+        errors.append(f"Player 1 has {visible1} visible checkers (max 15) — recount")
+    if visible2 > 15:
+        errors.append(f"Player 2 has {visible2} visible checkers (max 15) — recount")
 
     return errors
 
@@ -182,6 +203,7 @@ def analyze_board_with_recheck(
     else:
         log.info("Board validated clean")
 
+    result = normalize_off(result)
     return result, errors
 
 
