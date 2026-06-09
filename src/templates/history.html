@@ -100,7 +100,8 @@
     </div>
 
     <div class="detail" id="detail-{{ job.job_id }}"
-         {% if job.result %}data-result="{{ job.result | tojson | forceescape }}"{% endif %}>
+         {% if job.result %}data-result="{{ job.result | tojson | forceescape }}"{% endif %}
+         {% if job.form %}data-form="{{ job.form | tojson | forceescape }}"{% endif %}>
       {% if job.result %}
 
       <h2>IDs</h2>
@@ -263,8 +264,30 @@ function initJob(jobId) {
   if (!result.bar) result.bar = [0, 0];
   if (!result.off) result.off = [0, 0];
   boardResults[jobId] = result;
+  // Restore saved match settings (dice, cube, perspective, scores…) if present.
+  if (d.dataset.form) {
+    try { applyForm(jobId, JSON.parse(d.dataset.form)); } catch (e) {}
+  }
   renderPositionGrid(jobId);
   generateIds(jobId);
+}
+
+function applyForm(jobId, f) {
+  const setRadio = (name, val) => {
+    const el = document.querySelector(`input[name="${name}-${jobId}"][value="${val}"]`);
+    if (el) el.checked = true;
+  };
+  const setVal = (id, val) => { const el = document.getElementById(id + '-' + jobId); if (el) el.value = val; };
+  if (f.your_color)            setRadio('yc', f.your_color);
+  if (f.whos_turn)             setRadio('wt', f.whos_turn);
+  if (f.cube_owner)            setRadio('co', f.cube_owner);
+  if (f.cube_value != null)    setRadio('cv', f.cube_value);
+  if (f.my_score != null)      setVal('ms', f.my_score);
+  if (f.opp_score != null)     setVal('os', f.opp_score);
+  if (f.match_length != null)  setVal('ml', f.match_length);
+  if (f.dice != null)          setVal('di', f.dice);
+  const cr = document.getElementById('cr-' + jobId);
+  if (cr) cr.checked = !!f.is_crawford;
 }
 
 function renderPositionGrid(jobId) {
@@ -446,7 +469,7 @@ async function saveCorrections(jobId) {
   if (!result) return;
   const status = document.getElementById('save-status-' + jobId);
   const name = (document.getElementById('name-' + jobId)?.value || '').trim();
-  const payload = Object.assign({}, result, {name});
+  const payload = Object.assign({}, result, {name, form: formPayload(jobId, false).form});
   status.textContent = 'Saving…'; status.style.color = '#888';
   try {
     const resp = await fetch(`/job/${jobId}/result`, {

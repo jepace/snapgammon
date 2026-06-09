@@ -489,6 +489,12 @@ def job_save_result(job_id):
     result = {k: data[k] for k in allowed if k in data}
     name = str(data.get("name", "")).strip()[:80]
 
+    # Match settings (dice/cube/perspective/scores) — keep only known keys.
+    form_in = data.get("form") if isinstance(data.get("form"), dict) else {}
+    form_keys = ("your_color", "whos_turn", "cube_owner", "cube_value",
+                 "my_score", "opp_score", "match_length", "dice", "is_crawford")
+    form = {k: form_in[k] for k in form_keys if k in form_in}
+
     meta_path = _job_dir(job_id) / "meta.json"
     if not meta_path.exists():
         return jsonify(error="Job not found"), 404
@@ -502,6 +508,7 @@ def job_save_result(job_id):
 
         meta["result"] = result
         meta["name"] = name
+        meta["form"] = form
         meta["corrected"] = True
         meta["corrected_at"] = _now()
 
