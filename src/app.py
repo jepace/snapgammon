@@ -481,8 +481,13 @@ def generate_ids():
         opp_score = _safe_int(form.get("opp_score"), 0)
         p1_score, p2_score = (my_score, opp_score) if i_am_on_roll else (opp_score, my_score)
 
+        # A centred cube is always value 1 (undoubled), regardless of the face shown.
+        cube_value = _safe_int(form.get("cube_value"), 1) or 1
+        if cube_owner == 0:
+            cube_value = 1
+
         match = {
-            "cube_value": _safe_int(form.get("cube_value"), 1) or 1,
+            "cube_value": cube_value,
             "cube_owner": cube_owner,
             "turn": 1,
             "dice": dice,

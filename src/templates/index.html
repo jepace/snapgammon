@@ -366,14 +366,15 @@ function showResult(result) {
     if (diceEl && !diceEl.value) diceEl.value = result.dice;
   }
 
-  // Auto-select cube value and owner from photo
-  if (result.cube && result.cube > 1) {
-    const cubeInput = document.querySelector(`input[name=cube_value][value="${result.cube}"]`);
-    if (cubeInput) cubeInput.checked = true;
-  }
-  if (result.cube_owner && result.cube_owner !== 'center') {
+  // Auto-select cube from photo. A centred cube ALWAYS means value 1 (undoubled),
+  // no matter which face shows — only honour the face value when a player owns it.
+  const cubeOwned = result.cube_owner === 'p1' || result.cube_owner === 'p2';
+  const cubeVal = cubeOwned && result.cube > 1 ? result.cube : 1;
+  const cubeInput = document.querySelector(`input[name=cube_value][value="${cubeVal}"]`);
+  if (cubeInput) cubeInput.checked = true;
+  if (cubeOwned) {
     const ownerMap = {'p1': 'me', 'p2': 'opp'};
-    const ownerInput = document.querySelector(`input[name=cube_owner][value="${ownerMap[result.cube_owner] || result.cube_owner}"]`);
+    const ownerInput = document.querySelector(`input[name=cube_owner][value="${ownerMap[result.cube_owner]}"]`);
     if (ownerInput) ownerInput.checked = true;
   }
 

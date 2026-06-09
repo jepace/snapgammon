@@ -33,11 +33,13 @@ Step 3. Tally: p1_visible = all p1 point counts + p1 bar. Must be ≤ 15. Same f
 READ FROM THE PHOTO:
 Dice: look for two six-sided dice with pips. Report as a 2-digit string, higher die first (e.g. "53").
   Use "" if the dice have not been rolled yet or are not visible.
-Doubling cube: a separate larger cube sitting on the board rail or beside it. It shows only powers
-  of 2 on its faces (2, 4, 8, 16, 32, 64). It is NOT a game die. If you can see it, report the
-  face-up number. If it is absent or not visible in the photo, use 1.
-Cube owner: "p1" if the cube is on P1's side, "p2" if on P2's side, "center" if on the bar rail
-  between both players or not present.
+Doubling cube: a separate larger cube with faces 2, 4, 8, 16, 32, 64 (there is NO "1" face).
+  It is NOT a game die. Determine its POSITION first:
+  - If it sits in the CENTRE (on the bar rail, between the players) or is absent, the game is
+    undoubled: report cube = 1 and cube_owner = "center". Do this even if a face like 64 shows up —
+    a centred cube always means value 1; the visible face is irrelevant.
+  - Only if the cube is clearly on ONE player's side does the face value count: report cube = that
+    face number (2/4/8/16/32/64) and cube_owner = "p1" or "p2" for whichever side it's on.
 
 Think briefly if you must, then return your answer as a single JSON object in a ```json
 code block. Use this exact shape:
