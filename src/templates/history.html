@@ -174,11 +174,19 @@
       <div id="pgrid-{{ job.job_id }}"></div>
 
       {% if analysis_enabled %}
-      <div style="margin-top:.75rem">
+      <div style="margin-top:.75rem;display:flex;align-items:flex-end;gap:.5rem">
+        <div>
+          <label style="font-size:.8rem">Depth</label>
+          <select id="ply-{{ job.job_id }}" style="margin-bottom:0;font-size:.85rem">
+            <option value="2">2-ply</option>
+            <option value="3" selected>3-ply</option>
+            <option value="4">4-ply</option>
+          </select>
+        </div>
         <button id="gbtn-{{ job.job_id }}" class="sec"
                 onclick="runGnubg('{{ job.job_id }}')">🎲 Get best moves</button>
-        <div id="gout-{{ job.job_id }}" style="margin-top:.5rem"></div>
       </div>
+      <div id="gout-{{ job.job_id }}" style="margin-top:.5rem"></div>
       {% endif %}
 
       {% endif %}
@@ -385,7 +393,7 @@ function formPayload(jobId, includeAnalysis) {
   return {
     result: boardResults[jobId],
     analysis_enabled: includeAnalysis && analysisEnabled && /^\d\d$/.test(dice),
-    analysis_plies: analysisPlies,
+    analysis_plies: parseInt(document.getElementById('ply-'+jobId)?.value || analysisPlies),
     form: {
       your_color:   document.querySelector(`input[name="yc-${jobId}"]:checked`).value,
       whos_turn:    document.querySelector(`input[name="wt-${jobId}"]:checked`).value,

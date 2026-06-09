@@ -221,6 +221,14 @@
       <input type="text" id="dice_input" maxlength="2" placeholder="31"
              oninput="onFormChange()" style="margin-bottom:0">
     </div>
+    <div>
+      <label>Depth</label>
+      <select id="ply-select" style="margin-bottom:0">
+        <option value="2">2-ply (fast)</option>
+        <option value="3" selected>3-ply</option>
+        <option value="4">4-ply (slow)</option>
+      </select>
+    </div>
     <button id="gnubg-btn" onclick="runGnubgAnalysis()"
             style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Get best moves</button>
   </div>
@@ -462,7 +470,7 @@ function formPayload(includeAnalysis = false) {
   return {
     result: boardResult,
     analysis_enabled: includeAnalysis && analysisEnabled && /^\d\d$/.test(dice),
-    analysis_plies: analysisPlies,
+    analysis_plies: parseInt(document.getElementById('ply-select')?.value || analysisPlies),
     form: {
       your_color:   document.querySelector('input[name=your_color]:checked').value,
       whos_turn:    document.querySelector('input[name=whos_turn]:checked').value,
