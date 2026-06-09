@@ -46,11 +46,13 @@ class AnthropicProvider(BoardAnalyzerProvider):
         # end; _extract_json() pulls it out of whatever prose surrounds it.
         response = self._client.messages.create(
             model=self._model,
-            max_tokens=4096,
+            max_tokens=16000,
             system=SYSTEM,
             messages=messages,
         )
         text = "".join(b.text for b in response.content if getattr(b, "type", None) == "text")
         if not text:
-            log.warning("No text block in Anthropic response")
+            stop = getattr(response, "stop_reason", "?")
+            kinds = [getattr(b, "type", "?") for b in response.content]
+            log.warning("No text in Anthropic response (stop_reason=%s, blocks=%s)", stop, kinds)
         return text
