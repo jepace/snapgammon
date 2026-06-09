@@ -156,7 +156,7 @@ def _get_gnubg(analysis_cfg: dict):
             log.info("Starting gnubg engine")
             _gnubg = GnubgEngine(
                 gnubg_path=analysis_cfg.get("gnubg_path", "gnubg"),
-                default_plies=int(analysis_cfg.get("plies", 3)),
+                default_plies=int(analysis_cfg.get("plies", 4)),
             )
             log.info("gnubg engine ready")
             return _gnubg, None
@@ -382,7 +382,7 @@ def index():
         key_error=key_error,
         cv2_available=CV2_AVAILABLE,
         analysis_enabled=analysis_cfg.get("enabled", False),
-        analysis_plies=int(analysis_cfg.get("plies", 3)),
+        analysis_plies=int(analysis_cfg.get("plies", 4)),
     )
 
 
@@ -534,7 +534,7 @@ def generate_ids():
 
     analysis_cfg = app_cfg.get("analysis", {})
     if data.get("analysis_enabled") and dice != "00":
-        plies = _safe_int(data.get("analysis_plies"), analysis_cfg.get("plies", 3))
+        plies = _safe_int(data.get("analysis_plies"), analysis_cfg.get("plies", 4))
         plies = min(max(plies, 0), 4)
         engine, err = _get_gnubg(analysis_cfg)
         if err:
@@ -583,7 +583,7 @@ def history():
     analysis_cfg = app_cfg.get("analysis", {})
     return render_template("history.html", jobs=jobs,
         analysis_enabled=analysis_cfg.get("enabled", False),
-        analysis_plies=int(analysis_cfg.get("plies", 3)),
+        analysis_plies=int(analysis_cfg.get("plies", 4)),
     )
 
 

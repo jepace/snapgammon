@@ -14,7 +14,7 @@ _DEFAULTS = {
     "gemini": {"api_key": "", "model": "gemini-2.5-pro"},
     "analysis": {
         "enabled": False,
-        "plies": 3,
+        "plies": 4,
         "gnubg_path": "gnubg",
     },
 }
