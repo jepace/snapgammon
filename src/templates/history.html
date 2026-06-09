@@ -121,14 +121,14 @@
       <h2>Match details</h2>
       <div class="row" style="margin-bottom:.5rem">
         <div>
-          <label>Your checkers</label>
+          <label>Your checkers (which color?)</label>
           <div class="radio-group">
             <label><input type="radio" name="yc-{{ job.job_id }}" value="p1" checked
                           onchange="onFormChange('{{ job.job_id }}')">
-              P1 ({{ job.result.player1_color }})</label><br>
+              {{ job.result.player1_color }}</label><br>
             <label><input type="radio" name="yc-{{ job.job_id }}" value="p2"
                           onchange="onFormChange('{{ job.job_id }}')">
-              P2 ({{ job.result.player2_color }})</label>
+              {{ job.result.player2_color }}</label>
           </div>
         </div>
         <div>
