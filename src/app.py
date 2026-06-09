@@ -107,6 +107,31 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _format_board(result: dict) -> str:
+    """Human-readable dump of what the model read — logged so positions are visible
+    without decoding an XGID by hand."""
+    board = result.get("board", {})
+    bar = result.get("bar", [0, 0])
+    off = result.get("off", [0, 0])
+    p1 = result.get("player1_color", "P1")
+    p2 = result.get("player2_color", "P2")
+    lines = [f"  P1={p1!r}  P2={p2!r}  dice={result.get('dice')!r} "
+             f"cube={result.get('cube')} owner={result.get('cube_owner')}"]
+    occupied = []
+    for i in range(1, 25):
+        c1, c2 = (board.get(str(i)) or [0, 0])[:2]
+        if c1:
+            occupied.append(f"pt{i}={c1}×P1")
+        if c2:
+            occupied.append(f"pt{i}={c2}×P2")
+    lines.append("  " + ("  ".join(occupied) if occupied else "(no checkers!)"))
+    tot1 = sum((board.get(str(i)) or [0, 0])[0] for i in range(1, 25)) + (bar[0] if bar else 0)
+    tot2 = sum((board.get(str(i)) or [0, 0])[1] for i in range(1, 25)) + (bar[1] if bar else 0)
+    lines.append(f"  bar=[{bar[0]},{bar[1]}]  off=[{off[0]},{off[1]}]  "
+                 f"visible: P1={tot1} P2={tot2} (each should be 15)")
+    return "\n".join(lines)
+
+
 def _safe_int(value, default: int = 0) -> int:
     try:
         return int(value)
@@ -305,6 +330,7 @@ def _do_analysis(job_id: str) -> None:
             result, errors = analyze_board_with_recheck(send_bytes, provider, prompt)
             log.info("Job %s: done on attempt %d — confidence=%s errors=%d",
                      job_id[:8], attempt, result.get("confidence"), len(errors))
+            log.info("Job %s: model read →\n%s", job_id[:8], _format_board(result))
             _update_job(
                 job_id, status="done", result=result, validation_errors=errors,
                 message="Done" if not errors
