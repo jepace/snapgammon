@@ -83,6 +83,8 @@
        onclick="openLightbox('/job/{{ job.job_id }}/image')"
        title="Click to enlarge">
   <div class="job-info">
+    <div class="job-name" id="name-hdr-{{ job.job_id }}"
+         style="font-weight:600;{% if not job.name %}display:none{% endif %}">{{ job.name or '' }}</div>
     <div class="job-date">{{ job.created_at[:16].replace('T',' ') }}</div>
     <div class="job-conf">
       {% set conf = job.result.confidence if job.result else '' %}
@@ -169,9 +171,9 @@
         <label><input type="radio" name="co-{{ job.job_id }}" value="center" checked
                       onchange="onFormChange('{{ job.job_id }}')"> Center</label>
         <label><input type="radio" name="co-{{ job.job_id }}" value="me"
-                      onchange="onFormChange('{{ job.job_id }}')"> Mine</label>
+                      onchange="onFormChange('{{ job.job_id }}')"> Me</label>
         <label><input type="radio" name="co-{{ job.job_id }}" value="opp"
-                      onchange="onFormChange('{{ job.job_id }}')"> Theirs</label>
+                      onchange="onFormChange('{{ job.job_id }}')"> Opponent</label>
         <label><input type="checkbox" id="cr-{{ job.job_id }}"
                       onchange="onFormChange('{{ job.job_id }}')"> Crawford</label>
       </div>
@@ -183,6 +185,17 @@
         <span>{{ job.result.player2_color }}: <span class="pip-val" id="p2pip-{{ job.job_id }}">—</span> pips</span>
       </div>
       <div id="pgrid-{{ job.job_id }}"></div>
+
+      <div style="margin-top:.75rem;display:flex;align-items:flex-end;gap:.5rem">
+        <div style="flex:1">
+          <label style="font-size:.8rem">Name (optional)</label>
+          <input type="text" id="name-{{ job.job_id }}" maxlength="80"
+                 value="{{ job.name or '' }}" placeholder="e.g. tricky 6-1 bear-off">
+        </div>
+        <button class="sec" onclick="saveCorrections('{{ job.job_id }}')"
+                style="width:auto;padding:.4rem 1rem;margin:0">💾 Save corrections</button>
+      </div>
+      <div id="save-status-{{ job.job_id }}" style="font-size:.8rem;margin-top:.3rem"></div>
 
       {% if analysis_enabled %}
       <div style="margin-top:.75rem;display:flex;align-items:flex-end;gap:.5rem">
@@ -409,6 +422,30 @@ async function copyText(elId, btn) {
     const orig = btn.textContent;
     btn.textContent = 'Copied!';
     setTimeout(() => { btn.textContent = orig; }, 1200);
+  }
+}
+
+async function saveCorrections(jobId) {
+  if (!boardResults[jobId]) initJob(jobId);
+  const result = boardResults[jobId];
+  if (!result) return;
+  const status = document.getElementById('save-status-' + jobId);
+  const name = (document.getElementById('name-' + jobId)?.value || '').trim();
+  const payload = Object.assign({}, result, {name});
+  status.textContent = 'Saving…'; status.style.color = '#888';
+  try {
+    const resp = await fetch(`/job/${jobId}/result`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) { status.textContent = data.error || 'Save failed'; status.style.color = '#e05c5c'; return; }
+    status.textContent = '✓ Saved'; status.style.color = '#4caf50';
+    // Reflect the new name in the card header without a reload.
+    const hdr = document.getElementById('name-hdr-' + jobId);
+    if (hdr) { hdr.textContent = name; hdr.style.display = name ? '' : 'none'; }
+  } catch (e) {
+    status.textContent = 'Network error: ' + e.message; status.style.color = '#e05c5c';
   }
 }
 

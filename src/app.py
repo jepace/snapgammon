@@ -68,6 +68,9 @@ log.info("Data directory: %s", DATA_DIR)
 # In-memory job state — OrderedDict for LRU-style eviction. Thread-shared.
 _jobs: "OrderedDict[str, dict]" = OrderedDict()
 _jobs_lock = threading.Lock()
+# Serialises read-modify-write of on-disk meta.json so concurrent writers
+# (analysis worker + a save-corrections POST) can't clobber each other.
+_meta_lock = threading.Lock()
 
 # Cap concurrent gnubg subprocesses so a burst can't fork-bomb the host.
 _gnubg_sem = threading.Semaphore(GNUBG_CONCURRENCY)
@@ -238,8 +241,9 @@ def _save_meta(job_id: str) -> None:
     try:
         target = _job_dir(job_id) / "meta.json"
         tmp = target.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(meta, indent=2))
-        tmp.replace(target)  # atomic — readers never see a partial file
+        with _meta_lock:
+            tmp.write_text(json.dumps(meta, indent=2))
+            tmp.replace(target)  # atomic — readers never see a partial file
     except Exception as exc:
         log.warning("Failed to save meta for %s: %s", job_id, exc)
 
@@ -467,6 +471,57 @@ def job_status(job_id):
 
     return jsonify({k: v for k, v in job.items()
                     if k not in ("api_key", "_image_bytes")})
+
+
+@app.route("/job/<job_id>/result", methods=["POST"])
+def job_save_result(job_id):
+    """Persist a hand-corrected board to the job's meta.json (no AI rerun)."""
+    if not _is_valid_job_id(job_id):
+        return jsonify(error="Invalid job id"), 400
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("board"), dict):
+        return jsonify(error="Missing or malformed position data"), 400
+
+    # Keep only the known result fields — never trust the client with arbitrary keys.
+    allowed = ("player1_color", "player2_color", "confidence",
+               "dice", "cube", "cube_owner", "board", "bar", "off")
+    result = {k: data[k] for k in allowed if k in data}
+    name = str(data.get("name", "")).strip()[:80]
+
+    meta_path = _job_dir(job_id) / "meta.json"
+    if not meta_path.exists():
+        return jsonify(error="Job not found"), 404
+
+    # Lock the whole read-modify-write so it can't race the analysis worker.
+    with _meta_lock:
+        try:
+            meta = json.loads(meta_path.read_text())
+        except (json.JSONDecodeError, OSError):
+            return jsonify(error="Job metadata is unavailable"), 500
+
+        meta["result"] = result
+        meta["name"] = name
+        meta["corrected"] = True
+        meta["corrected_at"] = _now()
+
+        try:
+            tmp = meta_path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(meta, indent=2))
+            tmp.replace(meta_path)
+        except OSError as exc:
+            log.warning("Failed to save corrected result for %s: %s", job_id[:8], exc)
+            return jsonify(error="Could not save your corrections"), 500
+
+    # Keep an in-memory job (if still resident) in sync.
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if job is not None:
+            job["result"] = result
+            job["corrected"] = True
+
+    log.info("Job %s: corrections saved", job_id[:8])
+    return jsonify(ok=True)
 
 
 @app.route("/job/<job_id>", methods=["DELETE"])
