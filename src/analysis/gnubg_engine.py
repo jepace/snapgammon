@@ -25,7 +25,6 @@ from dataclasses import dataclass, field
 CMD_SET_BOARD   = "set board {position_id}"
 CMD_SET_MATCH   = "set matchid {match_id}"
 CMD_SET_PLIES   = "set evaluation plies {plies}"
-CMD_SET_NOISE   = "set evaluation noise 0"
 CMD_HINT        = "hint"
 CMD_QUIT        = "quit"
 
@@ -157,11 +156,18 @@ class GnubgEngine:
             raise
 
         with self._lock:
-            self._cmd(CMD_SET_PLIES.format(plies=plies))
-            self._cmd(CMD_SET_NOISE)
-            self._cmd(CMD_SET_MATCH.format(match_id=match_id))
-            self._cmd(CMD_SET_BOARD.format(position_id=position_id))
-            raw = self._cmd(CMD_HINT, timeout=120)
+            try:
+                self._cmd(CMD_SET_PLIES.format(plies=plies))
+                self._cmd(CMD_SET_MATCH.format(match_id=match_id))
+                self._cmd(CMD_SET_BOARD.format(position_id=position_id))
+                raw = self._cmd(CMD_HINT, timeout=120)
+            except Exception:
+                # Engine is in an unknown state — restart it for next call
+                try:
+                    self.restart()
+                except Exception:
+                    pass
+                raise
 
         return AnalysisResult(
             moves=_parse_moves(raw),
