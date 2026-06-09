@@ -1,12 +1,22 @@
-"""Snapgammon — Flask frontend."""
+"""Snapgammon — Flask frontend.
+
+Production notes:
+- Single-process, multi-threaded (waitress). In-memory job state (_jobs) is
+  shared across threads but NOT across processes, so run ONE process with
+  multiple threads. Horizontal scaling would require shared state (e.g. Redis).
+- Jobs are capped in memory (LRU-evicted) and on disk (oldest pruned).
+- Uploads are size-capped via MAX_CONTENT_LENGTH.
+"""
 
 import json
 import logging
 import os
+import re
 import threading
 import time
 import uuid
-from datetime import datetime
+from collections import OrderedDict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import Flask, render_template, request, jsonify, send_file, abort
@@ -27,8 +37,22 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
+# ── Tunables (override via env) ─────────────────────────────────────────────────
+MAX_UPLOAD_MB        = int(os.environ.get("SNAPGAMMON_MAX_UPLOAD_MB", 25))
+MAX_JOBS_IN_MEMORY   = int(os.environ.get("SNAPGAMMON_MAX_JOBS_MEM", 500))
+MAX_JOB_DIRS_ON_DISK = int(os.environ.get("SNAPGAMMON_MAX_JOB_DIRS", 2000))
+MAX_AI_ATTEMPTS      = int(os.environ.get("SNAPGAMMON_MAX_AI_ATTEMPTS", 5))
+GNUBG_CONCURRENCY    = int(os.environ.get("SNAPGAMMON_GNUBG_CONCURRENCY", 2))
+GNUBG_WAIT_TIMEOUT   = int(os.environ.get("SNAPGAMMON_GNUBG_WAIT", 30))
+
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET", os.urandom(24))
+app.secret_key = os.environ.get("FLASK_SECRET") or os.urandom(24)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+
+if not os.environ.get("FLASK_SECRET"):
+    log.warning("FLASK_SECRET not set — using a random key (sessions reset on restart)")
 
 app_cfg = cfg.load()
 log.info("Config loaded — provider: %s", app_cfg.get("provider"))
@@ -37,34 +61,53 @@ DATA_DIR = Path(os.environ.get("SNAPGAMMON_DATA", Path(__file__).parent.parent /
 DATA_DIR.mkdir(exist_ok=True)
 log.info("Data directory: %s", DATA_DIR)
 
-# In-memory job state (survives as long as the process is up)
-_jobs: dict[str, dict] = {}
+# In-memory job state — OrderedDict for LRU-style eviction. Thread-shared.
+_jobs: "OrderedDict[str, dict]" = OrderedDict()
 _jobs_lock = threading.Lock()
 
-# gnubg engine — one instance per process
+# Cap concurrent gnubg subprocesses so a burst can't fork-bomb the host.
+_gnubg_sem = threading.Semaphore(GNUBG_CONCURRENCY)
 _gnubg = None
-_gnubg_error = None
+_gnubg_lock = threading.Lock()
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _safe_int(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _is_valid_job_id(job_id: str) -> bool:
+    return bool(_UUID_RE.match(job_id or ""))
+
+
 def _get_gnubg(analysis_cfg: dict):
-    global _gnubg, _gnubg_error
+    """Lazily create the (stateless) gnubg engine wrapper. Thread-safe."""
+    global _gnubg
     if _gnubg is not None:
         return _gnubg, None
-    try:
-        from analysis.gnubg_engine import GnubgEngine
-        log.info("Starting gnubg engine")
-        _gnubg = GnubgEngine(
-            gnubg_path=analysis_cfg.get("gnubg_path", "gnubg"),
-            default_plies=int(analysis_cfg.get("plies", 2)),
-        )
-        log.info("gnubg engine ready")
-        return _gnubg, None
-    except Exception as exc:
-        log.error("gnubg engine failed to start: %s", exc)
-        _gnubg_error = str(exc)
-        return None, _gnubg_error
+    with _gnubg_lock:
+        if _gnubg is not None:
+            return _gnubg, None
+        try:
+            from analysis.gnubg_engine import GnubgEngine
+            log.info("Starting gnubg engine")
+            _gnubg = GnubgEngine(
+                gnubg_path=analysis_cfg.get("gnubg_path", "gnubg"),
+                default_plies=int(analysis_cfg.get("plies", 3)),
+            )
+            log.info("gnubg engine ready")
+            return _gnubg, None
+        except Exception as exc:
+            log.error("gnubg engine failed to start: %s", exc)
+            return None, str(exc)
 
 
 def _provider_ready() -> tuple[str, str, str, str | None]:
@@ -84,16 +127,63 @@ def _job_dir(job_id: str) -> Path:
 
 
 def _update_job(job_id: str, **kwargs) -> None:
+    """Update a job in place. No-op if the job was evicted."""
     with _jobs_lock:
-        _jobs[job_id].update(kwargs)
+        job = _jobs.get(job_id)
+        if job is not None:
+            job.update(kwargs)
+            _jobs.move_to_end(job_id)
+
+
+def _evict_jobs_locked() -> None:
+    """Drop oldest TERMINAL jobs from memory once over capacity.
+
+    Caller must hold _jobs_lock. In-flight jobs (pending/running/retrying) are
+    never evicted; their metadata persists on disk for /job and /history.
+    """
+    if len(_jobs) <= MAX_JOBS_IN_MEMORY:
+        return
+    terminal = {"done", "failed"}
+    for jid in list(_jobs.keys()):
+        if len(_jobs) <= MAX_JOBS_IN_MEMORY:
+            break
+        if _jobs[jid].get("status") in terminal:
+            del _jobs[jid]
+
+
+def _prune_job_dirs() -> None:
+    """Keep only the newest MAX_JOB_DIRS_ON_DISK job directories."""
+    try:
+        dirs = [d for d in DATA_DIR.iterdir() if d.is_dir() and _is_valid_job_id(d.name)]
+        if len(dirs) <= MAX_JOB_DIRS_ON_DISK:
+            return
+        dirs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+        for d in dirs[MAX_JOB_DIRS_ON_DISK:]:
+            for f in d.iterdir():
+                try:
+                    f.unlink()
+                except OSError:
+                    pass
+            try:
+                d.rmdir()
+            except OSError:
+                pass
+    except Exception as exc:
+        log.warning("Job dir prune failed: %s", exc)
 
 
 def _save_meta(job_id: str) -> None:
-    """Persist job metadata to disk (excludes raw image bytes)."""
+    """Persist job metadata to disk atomically (excludes secrets / image bytes)."""
     with _jobs_lock:
-        meta = {k: v for k, v in _jobs[job_id].items() if k != "_image_bytes"}
+        job = _jobs.get(job_id)
+        if job is None:
+            return
+        meta = {k: v for k, v in job.items() if k not in ("_image_bytes", "api_key")}
     try:
-        (_job_dir(job_id) / "meta.json").write_text(json.dumps(meta, indent=2))
+        target = _job_dir(job_id) / "meta.json"
+        tmp = target.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(meta, indent=2))
+        tmp.replace(target)  # atomic — readers never see a partial file
     except Exception as exc:
         log.warning("Failed to save meta for %s: %s", job_id, exc)
 
@@ -101,8 +191,29 @@ def _save_meta(job_id: str) -> None:
 # ── Background analysis worker ────────────────────────────────────────────────
 
 def _run_analysis(job_id: str) -> None:
+    """Worker thread. Wrapped so it ALWAYS leaves the job in a terminal state."""
+    try:
+        _do_analysis(job_id)
+    except Exception as exc:
+        # Last-resort safety net: never let a job hang in a non-terminal state.
+        log.exception("Job %s: unhandled worker error", job_id[:8])
+        _update_job(job_id, status="failed",
+                    message="Internal error while analyzing the image. Please try again.",
+                    finished_at=_now())
+        _save_meta(job_id)
+    finally:
+        # Free the image bytes from memory regardless of outcome.
+        with _jobs_lock:
+            job = _jobs.get(job_id)
+            if job is not None:
+                job.pop("_image_bytes", None)
+
+
+def _do_analysis(job_id: str) -> None:
     with _jobs_lock:
-        job = _jobs[job_id]
+        job = _jobs.get(job_id)
+        if job is None:
+            return
         image_bytes = job["_image_bytes"]
         provider_name = job["provider"]
         api_key = job["api_key"]
@@ -114,24 +225,33 @@ def _run_analysis(job_id: str) -> None:
     job_dir = _job_dir(job_id)
     job_dir.mkdir(exist_ok=True)
 
-    # Preprocess image
-    img = load_image(image_bytes)
-    if preprocess:
-        warped, warp_ok = detect_and_warp(img)
-        send_bytes = bgr_to_jpeg_bytes(warped)
-        warp_msg = "Board detected and straightened" if warp_ok else "Board outline not found — sent full image"
-    else:
-        send_bytes = image_bytes
-        warp_msg = ""
+    # Preprocess image — guarded: a bad/corrupt upload must fail cleanly.
+    try:
+        img = load_image(image_bytes)
+        if preprocess:
+            warped, warp_ok = detect_and_warp(img)
+            send_bytes = bgr_to_jpeg_bytes(warped)
+            warp_msg = ("Board detected and straightened" if warp_ok
+                        else "Board outline not found — sent full image")
+        else:
+            send_bytes = image_bytes
+            warp_msg = ""
+    except Exception as exc:
+        log.warning("Job %s: cannot decode image: %s", job_id[:8], exc)
+        _update_job(job_id, status="failed",
+                    message="That file doesn't look like a readable image. Try another photo.",
+                    finished_at=_now())
+        _save_meta(job_id)
+        return
 
-    # Save the image that was sent to the AI
     try:
         (job_dir / "image.jpg").write_bytes(send_bytes)
     except Exception as exc:
         log.warning("Failed to save image for %s: %s", job_id, exc)
 
     _update_job(job_id, warp_msg=warp_msg)
-    log.info("Job %s: image ready (%d bytes), warp=%s", job_id[:8], len(send_bytes), warp_msg or "off")
+    log.info("Job %s: image ready (%d bytes), warp=%s",
+             job_id[:8], len(send_bytes), warp_msg or "off")
 
     prompt = build_prompt(home_corner=home_corner, extra_hints=extra_hints)
 
@@ -139,38 +259,49 @@ def _run_analysis(job_id: str) -> None:
         provider = cfg.make_provider(provider_name, api_key, model)
     except Exception as exc:
         log.error("Job %s: bad provider config: %s", job_id[:8], exc)
-        _update_job(job_id, status="failed", message=str(exc))
+        _update_job(job_id, status="failed",
+                    message="Analyzer is misconfigured. Contact support.",
+                    finished_at=_now())
         _save_meta(job_id)
         return
 
-    attempt = 0
-    while True:
-        attempt += 1
+    for attempt in range(1, MAX_AI_ATTEMPTS + 1):
         _update_job(job_id, status="running", attempt=attempt,
                     message=f"Calling AI… (attempt {attempt})")
-        log.info("Job %s: attempt %d via %s/%s", job_id[:8], attempt, provider_name, model)
+        log.info("Job %s: attempt %d/%d via %s/%s",
+                 job_id[:8], attempt, MAX_AI_ATTEMPTS, provider_name, model)
 
         try:
             result, errors = analyze_board_with_recheck(send_bytes, provider, prompt)
             log.info("Job %s: done on attempt %d — confidence=%s errors=%d",
                      job_id[:8], attempt, result.get("confidence"), len(errors))
-            _update_job(job_id, status="done", result=result,
-                        validation_errors=errors,
-                        message="Done" if not errors else f"Done (⚠️ {len(errors)} validation issue(s) — check checker counts)",
-                        finished_at=datetime.now().isoformat())
+            _update_job(
+                job_id, status="done", result=result, validation_errors=errors,
+                message="Done" if not errors
+                        else f"Done (⚠️ {len(errors)} validation issue(s) — check checker counts)",
+                finished_at=_now(),
+            )
             _save_meta(job_id)
             return
 
         except ValueError as exc:
-            # Non-retryable (bad JSON from provider)
             log.error("Job %s: non-retryable error: %s", job_id[:8], exc)
-            _update_job(job_id, status="failed", message=str(exc),
-                        finished_at=datetime.now().isoformat())
+            _update_job(job_id, status="failed",
+                        message="The AI response could not be read. Please try again.",
+                        finished_at=_now())
             _save_meta(job_id)
             return
 
         except Exception as exc:
             err_type, delay = classify_error(exc)
+            if attempt >= MAX_AI_ATTEMPTS:
+                log.error("Job %s: giving up after %d attempts [%s]: %s",
+                          job_id[:8], attempt, err_type, exc)
+                _update_job(job_id, status="failed",
+                            message=f"AI unavailable ({err_type}) after {attempt} attempts. Please try again later.",
+                            finished_at=_now())
+                _save_meta(job_id)
+                return
             log.warning("Job %s attempt %d [%s]: %s — waiting %ds",
                         job_id[:8], attempt, err_type, exc, delay)
             _update_job(job_id, status="retrying",
@@ -179,6 +310,11 @@ def _run_analysis(job_id: str) -> None:
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
+
+@app.route("/healthz")
+def healthz():
+    return jsonify(status="ok", jobs_in_memory=len(_jobs))
+
 
 @app.route("/", methods=["GET"])
 def index():
@@ -190,7 +326,7 @@ def index():
         key_error=key_error,
         cv2_available=CV2_AVAILABLE,
         analysis_enabled=analysis_cfg.get("enabled", False),
-        analysis_plies=int(analysis_cfg.get("plies", 2)),
+        analysis_plies=int(analysis_cfg.get("plies", 3)),
     )
 
 
@@ -198,14 +334,17 @@ def index():
 def analyze_image():
     provider_name, api_key, model, key_error = _provider_ready()
     if key_error:
-        log.error("No API key: %s", key_error)
-        return jsonify(error=key_error), 500
+        log.error("No API key configured")
+        return jsonify(error="Image analysis is temporarily unavailable."), 503
 
     f = request.files.get("image")
-    if not f:
+    if not f or not f.filename:
         return jsonify(error="No image uploaded"), 400
 
     image_bytes = f.read()
+    if not image_bytes:
+        return jsonify(error="Uploaded file is empty"), 400
+
     job_id = str(uuid.uuid4())
     log.info("Job %s: created (%d bytes)", job_id[:8], len(image_bytes))
 
@@ -217,34 +356,41 @@ def analyze_image():
             "message": "Queued",
             "warp_msg": "",
             "result": None,
-            "error": None,
+            "validation_errors": [],
             "finished_at": None,
-            "created_at": datetime.now().isoformat(),
+            "created_at": _now(),
             "provider": provider_name,
             "model": model,
             "home_corner": request.form.get("home_corner", "bottom-right"),
-            "extra_hints": request.form.get("extra_hints", "").strip(),
+            "extra_hints": request.form.get("extra_hints", "").strip()[:500],
             "preprocess": request.form.get("preprocess", "true") == "true",
-            "api_key": api_key,       # not persisted (stripped in _save_meta)
-            "_image_bytes": image_bytes,  # not persisted
+            "api_key": api_key,           # stripped before persistence
+            "_image_bytes": image_bytes,  # freed after the worker runs
         }
+        _evict_jobs_locked()
 
-    thread = threading.Thread(target=_run_analysis, args=(job_id,), daemon=True)
-    thread.start()
-
+    threading.Thread(target=_run_analysis, args=(job_id,), daemon=True).start()
+    _prune_job_dirs()
     return jsonify(job_id=job_id)
 
 
 @app.route("/job/<job_id>")
 def job_status(job_id):
+    if not _is_valid_job_id(job_id):
+        return jsonify(error="Invalid job id"), 400
+
     with _jobs_lock:
         job = _jobs.get(job_id)
+        if job is not None:
+            job = dict(job)  # snapshot under lock
 
     if job is None:
-        # Try loading from disk (process restarted)
         meta_path = _job_dir(job_id) / "meta.json"
         if meta_path.exists():
-            job = json.loads(meta_path.read_text())
+            try:
+                job = json.loads(meta_path.read_text())
+            except (json.JSONDecodeError, OSError):
+                return jsonify(error="Job metadata is unavailable"), 500
         else:
             return jsonify(error="Job not found"), 404
 
@@ -254,6 +400,8 @@ def job_status(job_id):
 
 @app.route("/job/<job_id>/image")
 def job_image(job_id):
+    if not _is_valid_job_id(job_id):
+        abort(404)
     path = _job_dir(job_id) / "image.jpg"
     if not path.exists():
         abort(404)
@@ -262,67 +410,83 @@ def job_image(job_id):
 
 @app.route("/generate-ids", methods=["POST"])
 def generate_ids():
-    data = request.get_json()
-    result = data["result"]
-    form = data["form"]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Invalid request body"), 400
 
-    i_am_p1 = form["your_color"] == "p1"
-    i_am_on_roll = form["whos_turn"] == "me"
-    player_is_p1 = i_am_p1 if i_am_on_roll else not i_am_p1
+    result = data.get("result")
+    form = data.get("form")
+    if not isinstance(result, dict) or not isinstance(result.get("board"), dict) \
+            or not isinstance(form, dict):
+        return jsonify(error="Missing or malformed position data"), 400
 
-    board = claude_result_to_board(result, player_is_p1=player_is_p1)
+    try:
+        i_am_p1 = form.get("your_color") == "p1"
+        i_am_on_roll = form.get("whos_turn") == "me"
+        player_is_p1 = i_am_p1 if i_am_on_roll else not i_am_p1
 
-    cube_owner_raw = form["cube_owner"]
-    if cube_owner_raw == "center":
-        cube_owner = 0
-    elif cube_owner_raw == "me":
-        cube_owner = 1 if i_am_on_roll else -1
-    else:
-        cube_owner = -1 if i_am_on_roll else 1
+        board = claude_result_to_board(result, player_is_p1=player_is_p1)
 
-    dice_input = form.get("dice", "").strip()
-    dice = dice_input if (dice_input.isdigit() and len(dice_input) == 2) else "00"
+        cube_owner_raw = form.get("cube_owner", "center")
+        if cube_owner_raw == "center":
+            cube_owner = 0
+        elif cube_owner_raw == "me":
+            cube_owner = 1 if i_am_on_roll else -1
+        else:
+            cube_owner = -1 if i_am_on_roll else 1
 
-    my_score = int(form.get("my_score", 0))
-    opp_score = int(form.get("opp_score", 0))
-    p1_score, p2_score = (my_score, opp_score) if i_am_on_roll else (opp_score, my_score)
+        dice_input = str(form.get("dice", "")).strip()
+        dice = dice_input if (dice_input.isdigit() and len(dice_input) == 2) else "00"
 
-    match = {
-        "cube_value": int(form.get("cube_value", 1)),
-        "cube_owner": cube_owner,
-        "turn": 1,
-        "dice": dice,
-        "p1_score": p1_score,
-        "p2_score": p2_score,
-        "is_crawford": form.get("is_crawford", False),
-        "match_length": int(form.get("match_length", 0)),
-    }
+        my_score = _safe_int(form.get("my_score"), 0)
+        opp_score = _safe_int(form.get("opp_score"), 0)
+        p1_score, p2_score = (my_score, opp_score) if i_am_on_roll else (opp_score, my_score)
 
-    xgid = generate_xgid(board, match)
-    gnubg_id = generate_gnubg_id(board, match)
+        match = {
+            "cube_value": _safe_int(form.get("cube_value"), 1) or 1,
+            "cube_owner": cube_owner,
+            "turn": 1,
+            "dice": dice,
+            "p1_score": max(0, p1_score),
+            "p2_score": max(0, p2_score),
+            "is_crawford": bool(form.get("is_crawford", False)),
+            "match_length": max(0, _safe_int(form.get("match_length"), 0)),
+        }
+
+        xgid = generate_xgid(board, match)
+        gnubg_id = generate_gnubg_id(board, match)
+    except (KeyError, TypeError, ValueError, IndexError) as exc:
+        log.warning("generate-ids bad input: %s", exc)
+        return jsonify(error="Could not build IDs from the given position"), 400
+
     log.info("Generated XGID: %s", xgid)
     response = {"xgid": xgid, "gnubg_id": gnubg_id}
 
     analysis_cfg = app_cfg.get("analysis", {})
     if data.get("analysis_enabled") and dice != "00":
-        plies = int(data.get("analysis_plies", analysis_cfg.get("plies", 2)))
+        plies = _safe_int(data.get("analysis_plies"), analysis_cfg.get("plies", 3))
+        plies = min(max(plies, 0), 4)
         engine, err = _get_gnubg(analysis_cfg)
         if err:
-            response["gnubg_error"] = err
+            response["gnubg_error"] = "Move analysis is temporarily unavailable."
         elif engine:
-            try:
-                log.info("Running gnubg analysis (plies=%d)", plies)
-                analysis = engine.analyze(gnubg_id, plies=plies)
-                log.info("gnubg returned %d moves", len(analysis.moves))
-                response["moves"] = [
-                    {"rank": m.rank, "notation": m.notation, "equity": m.equity}
-                    for m in analysis.moves[:5]
-                ]
-                response["cube_action"] = analysis.cube_action
-            except Exception as exc:
-                log.error("gnubg error: %s", exc)
-                msg = str(exc) or type(exc).__name__
-                response["gnubg_error"] = msg
+            if not _gnubg_sem.acquire(timeout=GNUBG_WAIT_TIMEOUT):
+                response["gnubg_error"] = "Analyzer is busy — please try again."
+            else:
+                try:
+                    log.info("Running gnubg analysis (plies=%d)", plies)
+                    analysis = engine.analyze(gnubg_id, plies=plies)
+                    log.info("gnubg returned %d moves", len(analysis.moves))
+                    response["moves"] = [
+                        {"rank": m.rank, "notation": m.notation, "equity": m.equity}
+                        for m in analysis.moves[:5]
+                    ]
+                    response["cube_action"] = analysis.cube_action
+                except Exception as exc:
+                    log.error("gnubg error: %s", exc)
+                    response["gnubg_error"] = "Move analysis failed for this position."
+                finally:
+                    _gnubg_sem.release()
 
     return jsonify(response)
 
@@ -330,24 +494,64 @@ def generate_ids():
 @app.route("/history")
 def history():
     jobs = []
-    for d in sorted(DATA_DIR.iterdir(), reverse=True):
+    try:
+        entries = sorted(DATA_DIR.iterdir(), reverse=True)
+    except OSError:
+        entries = []
+    for d in entries:
         meta_path = d / "meta.json"
         if not meta_path.exists():
             continue
         try:
             meta = json.loads(meta_path.read_text())
-            if meta.get("status") == "done":
-                jobs.append(meta)
-        except Exception:
+        except (json.JSONDecodeError, OSError):
             continue
+        if meta.get("status") == "done":
+            jobs.append(meta)
+        if len(jobs) >= 50:
+            break
     analysis_cfg = app_cfg.get("analysis", {})
-    return render_template("history.html", jobs=jobs[:50],
+    return render_template("history.html", jobs=jobs,
         analysis_enabled=analysis_cfg.get("enabled", False),
-        analysis_plies=int(analysis_cfg.get("plies", 2)),
+        analysis_plies=int(analysis_cfg.get("plies", 3)),
     )
+
+
+# ── Error handlers (never leak stack traces) ────────────────────────────────────
+
+@app.errorhandler(404)
+def _404(e):
+    if request.path.startswith(("/job", "/analyze", "/generate")):
+        return jsonify(error="Not found"), 404
+    return e, 404
+
+
+@app.errorhandler(413)
+def _413(e):
+    return jsonify(error=f"Image too large (max {MAX_UPLOAD_MB} MB)"), 413
+
+
+@app.errorhandler(500)
+def _500(e):
+    return jsonify(error="Something went wrong. Please try again."), 500
+
+
+@app.errorhandler(Exception)
+def _unhandled(e):
+    # Werkzeug HTTP exceptions carry their own status; pass them through.
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        return e
+    log.exception("Unhandled exception on %s", request.path)
+    return jsonify(error="Something went wrong. Please try again."), 500
 
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
-    log.info("Starting on port %d", port)
-    app.run(host="0.0.0.0", port=port)
+    try:
+        from waitress import serve
+        log.info("Starting (waitress) on port %d", port)
+        serve(app, host="0.0.0.0", port=port, threads=int(os.environ.get("THREADS", 8)))
+    except ImportError:
+        log.warning("waitress not installed — falling back to Flask dev server (not for production)")
+        app.run(host="0.0.0.0", port=port, threaded=True)
