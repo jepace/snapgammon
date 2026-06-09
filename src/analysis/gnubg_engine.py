@@ -47,7 +47,10 @@ class GnubgEngine:
             raise ValueError(f"Expected 'posid:matchid', got: {gnubg_id!r}")
         position_id, match_id = parts
 
+        plies = plies if plies is not None else self._default_plies
         commands = "\n".join([
+            f"set evaluation chequerplay evaluation plies {plies}",
+            f"set evaluation cubedecision evaluation plies {plies}",
             f"set matchid {match_id}",
             f"set board {position_id}",
             "hint",

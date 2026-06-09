@@ -13,7 +13,7 @@ _DEFAULTS = {
     "gemini": {"api_key": "", "model": "gemini-2.5-flash"},
     "analysis": {
         "enabled": False,
-        "plies": 2,
+        "plies": 3,
         "gnubg_path": "gnubg",
     },
 }
