@@ -44,6 +44,9 @@ MAX_JOB_DIRS_ON_DISK = int(os.environ.get("SNAPGAMMON_MAX_JOB_DIRS", 2000))
 MAX_AI_ATTEMPTS      = int(os.environ.get("SNAPGAMMON_MAX_AI_ATTEMPTS", 5))
 GNUBG_CONCURRENCY    = int(os.environ.get("SNAPGAMMON_GNUBG_CONCURRENCY", 2))
 GNUBG_WAIT_TIMEOUT   = int(os.environ.get("SNAPGAMMON_GNUBG_WAIT", 30))
+# Per-IP rate limit on /analyze-image: max N requests per window (seconds).
+RATE_LIMIT_REQUESTS  = int(os.environ.get("SNAPGAMMON_RATE_LIMIT_REQUESTS", 10))
+RATE_LIMIT_WINDOW    = int(os.environ.get("SNAPGAMMON_RATE_LIMIT_WINDOW", 60))
 
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
@@ -69,6 +72,33 @@ _jobs_lock = threading.Lock()
 _gnubg_sem = threading.Semaphore(GNUBG_CONCURRENCY)
 _gnubg = None
 _gnubg_lock = threading.Lock()
+
+# Per-IP rate limiting: maps IP → deque of request timestamps (sliding window).
+_rate_limit: dict[str, "collections.deque[float]"] = {}
+_rate_limit_lock = threading.Lock()
+import collections as _collections
+
+
+def _check_rate_limit(ip: str) -> bool:
+    """Return True if the request is allowed, False if the IP is over the limit."""
+    now = time.monotonic()
+    cutoff = now - RATE_LIMIT_WINDOW
+    with _rate_limit_lock:
+        dq = _rate_limit.get(ip)
+        if dq is None:
+            dq = _collections.deque()
+            _rate_limit[ip] = dq
+        # Evict timestamps outside the sliding window.
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= RATE_LIMIT_REQUESTS:
+            return False
+        dq.append(now)
+        # Bound memory: if the table has grown enormous, drop the oldest half.
+        if len(_rate_limit) > 50_000:
+            for old_ip in list(_rate_limit.keys())[:25_000]:
+                _rate_limit.pop(old_ip, None)
+    return True
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -332,6 +362,15 @@ def index():
 
 @app.route("/analyze-image", methods=["POST"])
 def analyze_image():
+    client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown")
+    client_ip = client_ip.split(",")[0].strip()  # leftmost address from proxy chain
+    if not _check_rate_limit(client_ip):
+        log.warning("Rate limit exceeded for IP %s", client_ip)
+        return jsonify(
+            error=f"Too many requests — please wait before submitting another photo "
+                  f"(limit: {RATE_LIMIT_REQUESTS} per {RATE_LIMIT_WINDOW}s)"
+        ), 429
+
     provider_name, api_key, model, key_error = _provider_ready()
     if key_error:
         log.error("No API key configured")
@@ -529,6 +568,11 @@ def _404(e):
 @app.errorhandler(413)
 def _413(e):
     return jsonify(error=f"Image too large (max {MAX_UPLOAD_MB} MB)"), 413
+
+
+@app.errorhandler(429)
+def _429(e):
+    return jsonify(error="Too many requests — please slow down."), 429
 
 
 @app.errorhandler(500)
