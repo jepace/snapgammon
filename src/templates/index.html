@@ -454,12 +454,29 @@ function updatePipCounts() {
   const off1 = Math.max(0, 15 - v1), off2 = Math.max(0, 15 - v2);
   if (boardResult.off) { boardResult.off[0] = off1; boardResult.off[1] = off2; }
 
+  // Position is invalid if either side has >15 visible, or any point has both colors.
+  let bothColors = false;
+  for (let i = 1; i <= 24; i++) {
+    const [c1, c2] = boardResult.board[String(i)] || [0, 0];
+    if (c1 > 0 && c2 > 0) { bothColors = true; break; }
+  }
+  const valid = v1 <= 15 && v2 <= 15 && !bothColors;
+
   const el = document.getElementById('checker-status');
-  if (v1 + off1 === 15 && v2 + off2 === 15) {
+  if (bothColors) {
+    el.innerHTML = `<span class="checker-warn">⚠️ a point has both colors</span>`;
+  } else if (valid) {
     const offTag = (off1 || off2) ? ` · ${off1}/${off2} off` : '';
     el.innerHTML = `<span class="checker-ok">✓ 15/15${offTag}</span>`;
   } else {
     el.innerHTML = `<span class="checker-warn">⚠️ ${v1+off1}/${v2+off2} checkers</span>`;
+  }
+
+  // Disable "Get best moves" on an invalid position — gnubg would just reject it.
+  const gbtn = document.getElementById('gnubg-btn');
+  if (gbtn) {
+    gbtn.disabled = !valid;
+    gbtn.title = valid ? '' : 'Fix the position (checker counts) before analyzing';
   }
 }
 
