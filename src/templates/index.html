@@ -364,9 +364,9 @@ function renderPositionGrid(result) {
     </tr>`;
   }
 
-  function half(from, to) {
+  function half(from, to, step) {
     let h = `<table><tr><th>Pt</th><th>${p1}</th><th>${p2}</th></tr>`;
-    for (let i = from; i <= to; i++) {
+    for (let i = from; step > 0 ? i <= to : i >= to; i += step) {
       const [c1, c2] = result.board[String(i)] || [0, 0];
       h += row(i, i, c1, c2);
     }
@@ -382,7 +382,7 @@ function renderPositionGrid(result) {
   </table>`;
 
   document.getElementById('position-grid').innerHTML =
-    `<div class="pos-grid">${half(1,12)}${half(13,24)}</div>${extras}`;
+    `<div class="pos-grid">${half(1,12,1)}${half(24,13,-1)}</div>${extras}`;
   document.getElementById('pip-bar').style.display = '';
 
   document.querySelectorAll('.pos-input').forEach(el =>
