@@ -12,6 +12,8 @@
   nav a { font-size: .85rem; color: #6a9fff; text-decoration: none; }
   .job { display: flex; gap: .75rem; align-items: flex-start; border: 1px solid #2a2a2a; border-radius: 8px; padding: .75rem; margin-bottom: .75rem; }
   .job img { width: 90px; height: 70px; object-fit: contain; background: #000; border-radius: 5px; flex-shrink: 0; cursor: pointer; }
+  .board-thumb { width: 90px; height: 70px; flex-shrink: 0; cursor: pointer; border-radius: 5px; overflow: hidden; }
+  .board-thumb svg { width: 100% !important; height: 100% !important; max-width: none !important; display: block; }
   .job-info { flex: 1; min-width: 0; }
   .job-date { font-size: .8rem; color: #666; margin-bottom: .2rem; }
   .job-conf { font-size: .85rem; margin-bottom: .3rem; }
@@ -78,10 +80,18 @@
 {% endif %}
 
 {% for job in jobs %}
-<div class="job" id="job-{{ job.job_id }}">
+<div class="job" id="job-{{ job.job_id }}"
+     {% if job.result %}data-thumb="{{ job.result | tojson | forceescape }}"{% endif %}
+     {% if job.form %}data-thumbform="{{ job.form | tojson | forceescape }}"{% endif %}>
+  {% if job.result %}
+  <div class="board-thumb" id="thumb-{{ job.job_id }}"
+       onclick="openLightbox('/job/{{ job.job_id }}/image')"
+       title="Click to see photo"></div>
+  {% else %}
   <img src="/job/{{ job.job_id }}/image" alt="board"
        onclick="openLightbox('/job/{{ job.job_id }}/image')"
        title="Click to enlarge">
+  {% endif %}
   <div class="job-info">
     <div class="job-name" id="name-hdr-{{ job.job_id }}"
          style="font-weight:600;{% if not job.name %}display:none{% endif %}">{{ job.name or '' }}</div>
@@ -243,6 +253,28 @@ function closeLightbox() {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
 
+// Render thumbnail boards on load
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.board-thumb[id^="thumb-"]').forEach(el => {
+    const jobId = el.id.replace('thumb-', '');
+    const jobDiv = document.getElementById('job-' + jobId);
+    if (!jobDiv) return;
+    try {
+      const r = JSON.parse(jobDiv.dataset.thumb || 'null');
+      if (!r) return;
+      const f = JSON.parse(jobDiv.dataset.thumbform || '{}');
+      const meIsP1 = (f.your_color || 'p1') === 'p1';
+      el.innerHTML = renderBoardSVG(r, {
+        p1Color: r.player1_color, p2Color: r.player2_color, meIsP1,
+        cubeValue: f.cube_value || 1,
+        cubeOwner: f.cube_owner || 'center',
+        dice: f.dice || '',
+        diceOwner: f.whos_turn || 'me',
+      });
+    } catch(e) { /* leave blank if parse fails */ }
+  });
+});
+
 // Per-job mutable board state
 const boardResults = {};
 
@@ -371,10 +403,16 @@ function onPositionEdit(e) {
 function renderBoard(jobId) {
   const el = document.getElementById('board-' + jobId);
   if (!el || !boardResults[jobId]) return;
-  const yc = document.querySelector(`input[name="yc-${jobId}"]:checked`)?.value || 'p1';
   const r = boardResults[jobId];
+  const yc = document.querySelector(`input[name="yc-${jobId}"]:checked`)?.value || 'p1';
+  const wt = document.querySelector(`input[name="wt-${jobId}"]:checked`)?.value || 'me';
+  const co = document.querySelector(`input[name="co-${jobId}"]:checked`)?.value || 'center';
+  const cv = parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`)?.value || '1');
+  const dice = (document.getElementById('di-' + jobId)?.value || '').trim();
   el.innerHTML = renderBoardSVG(r, {
     p1Color: r.player1_color, p2Color: r.player2_color, meIsP1: yc === 'p1',
+    cubeValue: cv, cubeOwner: co,
+    dice, diceOwner: wt,
   });
 }
 

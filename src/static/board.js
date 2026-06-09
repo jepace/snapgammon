@@ -16,6 +16,12 @@ function renderBoardSVG(result, opts) {
   const bar = result.bar || [0, 0];
   const off = result.off || [0, 0];
 
+  // Cube / dice opts
+  const cubeValue    = opts.cubeValue  || 1;
+  const cubeOwner    = opts.cubeOwner  || 'center'; // 'center' | 'me' | 'opp'
+  const diceStr      = opts.dice       || '';       // e.g. "61"
+  const diceOwner    = opts.diceOwner  || 'me';     // 'me' | 'opp'
+
   // Fills for the two players. Use the detected colour name if the browser
   // recognises it; otherwise fall back to a clear light/dark pair.
   function fill(name, fallback) {
@@ -28,23 +34,25 @@ function renderBoardSVG(result, opts) {
   const P2 = { fill: fill(opts.p2Color, '#2b2b2b'), stroke: '#888' };
 
   const PW = 36, PH = 150, BAR = 34, M = 18, CG = 46;
-  const W = 12 * PW + BAR + M * 2;
+  const SIDE = 32;  // side margin for cube / dice
+  const W = 12 * PW + BAR + M * 2 + SIDE * 2;
   const H = PH * 2 + CG + M * 2;
 
   // x of the left edge of a point given its column 0..11 (bar sits between 5 and 6)
-  function colX(c) { return M + c * PW + (c >= 6 ? BAR : 0); }
+  function colX(c) { return SIDE + M + c * PW + (c >= 6 ? BAR : 0); }
 
   const bottomOrder = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
   const topOrder    = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
 
   let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" `
           + `style="width:100%;max-width:560px;height:auto;display:block">`;
+  const boardX = SIDE;  // left edge of the playing field (inside SIDE margins)
   // Felt + frame
   svg += `<rect x="0" y="0" width="${W}" height="${H}" rx="8" fill="#0b3d2e"/>`;
-  svg += `<rect x="${M - 6}" y="${M - 6}" width="${W - 2*(M-6)}" height="${H - 2*(M-6)}" `
+  svg += `<rect x="${boardX + M - 6}" y="${M - 6}" width="${W - 2*SIDE - 2*(M-6)}" height="${H - 2*(M-6)}" `
        + `rx="4" fill="none" stroke="#0a2c22" stroke-width="6"/>`;
   // Center bar
-  svg += `<rect x="${M + 6*PW}" y="${M - 6}" width="${BAR}" height="${H - 2*(M-6)}" fill="#0a2c22"/>`;
+  svg += `<rect x="${boardX + M + 6*PW}" y="${M - 6}" width="${BAR}" height="${H - 2*(M-6)}" fill="#0a2c22"/>`;
 
   const R = PW / 2 - 3;          // checker radius
   const STEP = R * 1.85;         // vertical stacking step
@@ -92,9 +100,51 @@ function renderBoardSVG(result, opts) {
   }
 
   // Bar checkers: player on the bar sits in the central lane
-  const barX = M + 6 * PW + BAR / 2;
+  const barX = SIDE + M + 6 * PW + BAR / 2;
   svg += checkers(barX, bar[0] || 0, 1, false);
   svg += checkers(barX, bar[1] || 0, 2, true);
+
+  // ── Cube (left margin) ───────────────────────────────────────────────────
+  if (cubeValue >= 1) {
+    const CS = 22;  // cube square size
+    const cx = SIDE / 2;
+    // cubeOwner 'me' = bottom half (P1), 'opp' = top half (P2), 'center' = mid
+    let cy;
+    if (cubeOwner === 'me')  cy = H * 3 / 4;
+    else if (cubeOwner === 'opp') cy = H / 4;
+    else cy = H / 2;
+    svg += `<rect x="${cx - CS/2}" y="${cy - CS/2}" width="${CS}" height="${CS}" rx="4" `
+         + `fill="#f5f0e0" stroke="#999" stroke-width="1.5"/>`;
+    svg += `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="13" `
+         + `font-weight="700" font-family="sans-serif" fill="#222">${cubeValue}</text>`;
+  }
+
+  // ── Dice (right margin) ──────────────────────────────────────────────────
+  if (diceStr && /^\d\d$/.test(diceStr)) {
+    const d1 = parseInt(diceStr[0]), d2 = parseInt(diceStr[1]);
+    const DS = 20, pip = 3, gap = 6;
+    const rx = W - SIDE / 2;
+    // diceOwner 'me' = bottom half, 'opp' = top half
+    const diceTop = diceOwner === 'opp';
+    const centerY = diceTop ? H / 4 : H * 3 / 4;
+    const y1 = centerY - DS / 2 - gap / 2, y2 = centerY + gap / 2;
+
+    function die(x, y, val) {
+      const dots = {
+        1: [[0,0]], 2: [[-1,-1],[1,1]], 3: [[-1,-1],[0,0],[1,1]],
+        4: [[-1,-1],[1,-1],[-1,1],[1,1]], 5: [[-1,-1],[1,-1],[0,0],[-1,1],[1,1]],
+        6: [[-1,-1],[1,-1],[-1,0],[1,0],[-1,1],[1,1]]
+      };
+      let s = `<rect x="${x}" y="${y}" width="${DS}" height="${DS}" rx="3" fill="#f5f0e0" stroke="#999" stroke-width="1.2"/>`;
+      for (const [dx, dy] of (dots[val] || [])) {
+        s += `<circle cx="${x + DS/2 + dx*(DS/2-pip-1)}" cy="${y + DS/2 + dy*(DS/2-pip-1)}" r="${pip}" fill="#222"/>`;
+      }
+      return s;
+    }
+
+    svg += die(rx - DS / 2, y1, d1);
+    svg += die(rx - DS / 2, y2, d2);
+  }
 
   svg += `</svg>`;
 

@@ -474,9 +474,16 @@ function renderPositionGrid(result) {
 function renderBoard() {
   const el = document.getElementById('board-display');
   if (!el || !boardResult) return;
-  const yc = document.querySelector('input[name=your_color]:checked')?.value || 'p1';
+  const yc  = document.querySelector('input[name=your_color]:checked')?.value || 'p1';
+  const meIsP1 = yc === 'p1';
+  const wt  = document.querySelector('input[name=whos_turn]:checked')?.value || 'me';
+  const co  = document.querySelector('input[name=cube_owner]:checked')?.value || 'center';
+  const cv  = parseInt(document.querySelector('input[name=cube_value]:checked')?.value || '1');
+  const dice = (document.getElementById('dice_input')?.value || '').trim();
   el.innerHTML = renderBoardSVG(boardResult, {
-    p1Color: boardResult.player1_color, p2Color: boardResult.player2_color, meIsP1: yc === 'p1',
+    p1Color: boardResult.player1_color, p2Color: boardResult.player2_color, meIsP1,
+    cubeValue: cv, cubeOwner: co,
+    dice, diceOwner: wt,
   });
 }
 
