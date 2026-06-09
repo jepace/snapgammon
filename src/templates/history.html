@@ -469,7 +469,10 @@ async function saveCorrections(jobId) {
   if (!result) return;
   const status = document.getElementById('save-status-' + jobId);
   const name = (document.getElementById('name-' + jobId)?.value || '').trim();
-  const payload = Object.assign({}, result, {name, form: formPayload(jobId, false).form});
+  const xgid     = (document.getElementById('xgid-'  + jobId)?.textContent || '').trim();
+  const gnubg_id = (document.getElementById('gnubg-' + jobId)?.textContent || '').trim();
+  const payload = Object.assign({}, result,
+    {name, form: formPayload(jobId, false).form, xgid, gnubg_id});
   status.textContent = 'Saving…'; status.style.color = '#888';
   try {
     const resp = await fetch(`/job/${jobId}/result`, {

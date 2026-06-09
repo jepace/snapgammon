@@ -509,6 +509,10 @@ def job_save_result(job_id):
         meta["result"] = result
         meta["name"] = name
         meta["form"] = form
+        # Canonical, portable position record — the IDs encode board+cube+dice+
+        # scores+turn. Stored alongside the structured data the editor uses.
+        meta["xgid"] = str(data.get("xgid", ""))[:120]
+        meta["gnubg_id"] = str(data.get("gnubg_id", ""))[:120]
         meta["corrected"] = True
         meta["corrected_at"] = _now()
 
