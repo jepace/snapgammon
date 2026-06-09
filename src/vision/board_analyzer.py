@@ -13,34 +13,38 @@ _BOARD_PROMPT_BASE = """You are reading a backgammon board photograph. Count eve
 STRUCTURAL LAWS — never violate these:
 1. Each player has EXACTLY 15 checkers total (on points + bar + borne off).
 2. A point holds only ONE color. If you think you see both colors on a point, recount — one is a mis-read.
-3. "Borne off" means the checker has left the board completely (end of game only). If you can see all 15 checkers somewhere on the board, off = 0.
+3. "Borne off" means the checker has left the board completely (late game only). If all 15 checkers are visible on the board, none are borne off.
 
-BOARD ORIENTATION:
+AUTHORITATIVE ORIENTATION — do not override this with your own visual guess:
+The user has physically examined this board and confirmed the layout below.
+Number the points EXACTLY as stated. If your visual reading seems to contradict this,
+you have made an identification error — recount within the given numbering, do NOT reinterpret.
 - The board has two rows of 12 triangular points with a vertical BAR in the centre.
 - Player 1's home board (points 1–6) is in the {home_corner} corner of the photo.
-- BOTTOM ROW: points  1– 6 on the RIGHT of the bar,  points  7–12 on the LEFT.
-- TOP ROW:    points 13–18 on the LEFT of the bar,   points 19–24 on the RIGHT.
-- Player 2 moves in the opposite direction; their home is the diagonally opposite corner.
+- BOTTOM ROW: points  1– 6 are to the RIGHT of the bar │ points  7–12 are to the LEFT.
+- TOP ROW:    points 13–18 are to the LEFT of the bar  │ points 19–24 are to the RIGHT.
+- Player 2 moves in the opposite direction; their home board is the diagonally opposite corner.
 {extra_hints}
-COUNTING PROTOCOL — follow this exactly:
-Step 1. For EACH of the 24 points, working left-to-right across the bottom then right-to-left across the top:
-  - State the color you see (or "empty").
-  - Count the full stack disc by disc from the point tip outward. Tall stacks (5, 6, even 8 checkers) are common.
+COUNTING PROTOCOL:
+Step 1. For each of the 24 points, identify the color (or empty) then count the stack disc by disc.
+  Tall stacks (5, 6, 8+ checkers) are common — count every layer.
 Step 2. Count bar checkers for each color.
-Step 3. Tally: p1_total = all p1 point counts + p1 bar + p1 off. It MUST equal 15.
-  If p1_total ≠ 15, identify which point(s) look tallest or most ambiguous and recount them before writing your answer.
-  Same for p2.
+Step 3. Tally: p1_visible = all p1 point counts + p1 bar. Must be ≤ 15. Same for p2.
+  If either exceeds 15, recount before writing your answer.
 
-ALSO READ FROM THE PHOTO if visible:
-- dice: the two dice showing — report as a 2-digit string e.g. "31" (higher die first). Empty string "" if not visible or not yet rolled.
-- cube: the doubling cube face value (1, 2, 4, 8, 16, 32, or 64). Use 1 if no cube is visible.
-- cube_owner: "p1" if player 1 owns the cube, "p2" if player 2 owns it, "center" if centered or absent.
+READ FROM THE PHOTO:
+Dice: look for two six-sided dice with pips. Report as a 2-digit string, higher die first (e.g. "53").
+  Use "" if the dice have not been rolled yet or are not visible.
+Doubling cube: a separate larger cube sitting on the board rail or beside it. It shows only powers
+  of 2 on its faces (2, 4, 8, 16, 32, 64). It is NOT a game die. If you can see it, report the
+  face-up number. If it is absent or not visible in the photo, use 1.
+Cube owner: "p1" if the cube is on P1's side, "p2" if on P2's side, "center" if on the bar rail
+  between both players or not present.
 
 Return ONLY valid JSON — no prose, no markdown fences:
 {{
   "player1_color": "short color description, e.g. dark brown",
   "player2_color": "short color description, e.g. white",
-  "orientation_note": "brief note about orientation used, or empty string",
   "confidence": "high | medium | low",
   "dice": "",
   "cube": 1,
@@ -72,8 +76,7 @@ Return ONLY valid JSON — no prose, no markdown fences:
     "24": [p1_count, p2_count]
   }},
   "bar": [p1_bar_count, p2_bar_count]
-}}
-Do NOT include an "off" field — borne-off counts are computed separately."""
+}}"""
 
 _RECHECK_PROMPT_BASE = """You analyzed this backgammon board but the result has the following errors:
 
@@ -81,10 +84,10 @@ _RECHECK_PROMPT_BASE = """You analyzed this backgammon board but the result has 
 
 Look at the board again. Pay close attention to the specific points or counts mentioned above.
 Reminders:
-- Each player must have EXACTLY 15 checkers (points + bar + off).
+- Each player must have ≤ 15 visible checkers (points + bar).
 - One color per point — never both.
 - Count tall stacks disc by disc.
-- Dice, cube, and cube_owner: re-read from the photo; don't change if they were already correct.
+- The orientation was given to you authoritatively — do not change it.
 
 Return a fully corrected JSON object in exactly the same format — no prose, no fences."""
 
@@ -109,11 +112,9 @@ def build_recheck_prompt(errors: list[str]) -> str:
 
 
 def normalize_off(result: dict) -> dict:
-    """Set off counts to 15 - (board + bar) for each player.
+    """Set off = 15 - (board + bar) for each player.
 
-    The model cannot see borne-off checkers that are out of frame, so we
-    compute off as whatever is missing rather than trusting the model's guess.
-    Clamps to [0, 15] to handle slight overcounts gracefully.
+    Borne-off checkers may be out of frame, so we compute rather than trust the model.
     """
     board = result.get("board", {})
     bar = result.get("bar", [0, 0])
@@ -125,13 +126,10 @@ def normalize_off(result: dict) -> dict:
 
 
 def validate_result(result: dict) -> list[str]:
-    """Return list of human-readable error strings. Empty list = valid.
+    """Return error strings for things actually checkable from a photo.
 
-    Only checks things that are actually detectable from the photo:
-    - No point holds both colors (structurally impossible in backgammon).
-    - Neither player has more than 15 visible checkers (overcounting).
-    The 15-checker total is NOT checked here — borne-off checkers may be
-    out of frame and are computed separately by normalize_off().
+    Checks: no point has both colors; neither player has >15 visible checkers.
+    Does NOT check total=15 (borne-off checkers may be out of frame).
     """
     errors = []
     board = result.get("board", {})
@@ -183,7 +181,7 @@ def analyze_board_with_recheck(
     prompt: str,
     max_rechecks: int = 2,
 ) -> tuple[dict, list[str]]:
-    """Analyze board, automatically re-reading if validation fails.
+    """Analyze board, re-reading with targeted feedback if validation fails.
 
     Returns (result, remaining_errors). remaining_errors is empty on clean read.
     """

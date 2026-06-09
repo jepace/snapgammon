@@ -66,8 +66,8 @@
   .pos-input { width: 1.6rem !important; padding: .2rem 0 !important; font-size: .85rem !important; text-align: center; }
   .pos-input::-webkit-outer-spin-button, .pos-input::-webkit-inner-spin-button { -webkit-appearance: none; }
   .pos-input { -moz-appearance: textfield; }
-  .pip-bar { display: flex; justify-content: space-between; align-items: center; background: #1a1a1a; border: 1px solid #333; border-radius: 5px; padding: .5rem .75rem; margin: .5rem 0; font-size: .9rem; }
-  .pip-val { font-family: monospace; font-weight: 600; font-size: 1rem; }
+  .pip-bar { display: flex; justify-content: space-between; align-items: center; background: #1a1a1a; border: 1px solid #444; border-radius: 5px; padding: .6rem .9rem; margin: .5rem 0; font-size: .95rem; }
+  .pip-val { font-family: monospace; font-weight: 700; font-size: 1.15rem; color: #fff; }
   .checker-warn { font-size: .75rem; color: #ff9944; margin-left: .5rem; }
   .checker-ok   { font-size: .75rem; color: #4dcc80; margin-left: .5rem; }
 </style>
@@ -134,7 +134,6 @@
   <hr class="divider">
   <div class="conf-row">
     <span id="conf-badge" style="font-size:.95rem;font-weight:600"></span>
-    <span id="orientation-note" style="font-size:.85rem;color:#888"></span>
   </div>
 
   <h2>Detected position <span style="font-size:.8rem;color:#666;font-weight:normal">— edit to correct</span></h2>
@@ -150,7 +149,7 @@
 <div id="section-form" style="display:none">
   <hr class="divider">
   <h2>Match details</h2>
-  <p class="caption">The photo can't show score or cube — fill these in.</p>
+  <p class="caption">Dice and cube are auto-filled from the photo where readable. Adjust if needed, then add score.</p>
 
   <div class="row">
     <div>
@@ -349,11 +348,27 @@ function showResult(result) {
   const conf = result.confidence || '?';
   const icon = {high: '🟢', medium: '🟡', low: '🔴'}[conf] || '⚪';
   document.getElementById('conf-badge').textContent = `${icon} ${conf}`;
-  document.getElementById('orientation-note').textContent = result.orientation_note || '';
   document.getElementById('p1-color').textContent = result.player1_color || '?';
   document.getElementById('p2-color').textContent = result.player2_color || '?';
   document.getElementById('p1-color-pip').textContent = result.player1_color || 'P1';
   document.getElementById('p2-color-pip').textContent = result.player2_color || 'P2';
+
+  // Auto-fill dice from photo if the model read them
+  if (result.dice && /^\d\d$/.test(result.dice)) {
+    const diceEl = document.getElementById('dice_input');
+    if (diceEl && !diceEl.value) diceEl.value = result.dice;
+  }
+
+  // Auto-select cube value and owner from photo
+  if (result.cube && result.cube > 1) {
+    const cubeInput = document.querySelector(`input[name=cube_value][value="${result.cube}"]`);
+    if (cubeInput) cubeInput.checked = true;
+  }
+  if (result.cube_owner && result.cube_owner !== 'center') {
+    const ownerMap = {'p1': 'me', 'p2': 'opp'};
+    const ownerInput = document.querySelector(`input[name=cube_owner][value="${ownerMap[result.cube_owner] || result.cube_owner}"]`);
+    if (ownerInput) ownerInput.checked = true;
+  }
 
   renderPositionGrid(result);
   document.getElementById('section-position').style.display = '';
