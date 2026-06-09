@@ -300,8 +300,13 @@ def _do_analysis(job_id: str) -> None:
         _save_meta(job_id)
         return
 
+    # Save the ORIGINAL upload as the display image (history/lightbox show the
+    # whole photo). If we warped, also keep the cropped version that was actually
+    # sent to the AI, for debugging.
     try:
-        (job_dir / "image.jpg").write_bytes(send_bytes)
+        (job_dir / "image.jpg").write_bytes(image_bytes)
+        if preprocess and send_bytes is not image_bytes:
+            (job_dir / "warped.jpg").write_bytes(send_bytes)
     except Exception as exc:
         log.warning("Failed to save image for %s: %s", job_id, exc)
 
