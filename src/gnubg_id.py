@@ -5,8 +5,8 @@ Spec: https://www.gnu.org/software/gnubg/manual/html_node/
       A-technical-description-of-the-Match-ID.html
 
 Position ID (14 chars): 80-bit little-endian blob, base64-encoded, padding stripped.
-  Bits  0-39: player 0 (on roll) checker positions
-  Bits 40-79: player 1 (opponent) checker positions
+  Bits  0-39: opponent (not on roll) checker positions
+  Bits 40-79: player on roll checker positions
 
   Each 40-bit block is built by iterating through positions bar(0), pt1 … pt24.
   For each position with n checkers: write n '1' bits then one '0' bit.
@@ -82,7 +82,10 @@ def board_to_gnubg_position_id(board: list[int]) -> str:
     p0_bits = _encode_player_40(p0_bar, p0_pts)
     p1_bits = _encode_player_40(p1_bar, p1_pts)
 
-    combined = p0_bits | (p1_bits << 40)
+    # gnubg stores the player ON ROLL in the HIGH 40 bits (bits 40-79) and the
+    # opponent in the low 40 bits — verified against gnubg's own output. Encoding
+    # the on-roll player low makes gnubg analyse the wrong player's moves.
+    combined = p1_bits | (p0_bits << 40)
     raw = combined.to_bytes(10, "little")
     return base64.b64encode(raw).decode().rstrip("=")
 
