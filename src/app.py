@@ -41,7 +41,7 @@ log = logging.getLogger(__name__)
 MAX_UPLOAD_MB        = int(os.environ.get("SNAPGAMMON_MAX_UPLOAD_MB", 25))
 MAX_JOBS_IN_MEMORY   = int(os.environ.get("SNAPGAMMON_MAX_JOBS_MEM", 500))
 MAX_JOB_DIRS_ON_DISK = int(os.environ.get("SNAPGAMMON_MAX_JOB_DIRS", 2000))
-MAX_AI_ATTEMPTS      = int(os.environ.get("SNAPGAMMON_MAX_AI_ATTEMPTS", 5))
+MAX_AI_ATTEMPTS      = int(os.environ.get("SNAPGAMMON_MAX_AI_ATTEMPTS", 20))
 GNUBG_CONCURRENCY    = int(os.environ.get("SNAPGAMMON_GNUBG_CONCURRENCY", 2))
 GNUBG_WAIT_TIMEOUT   = int(os.environ.get("SNAPGAMMON_GNUBG_WAIT", 30))
 # Per-IP rate limit on /analyze-image: max N requests per window (seconds).
