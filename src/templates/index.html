@@ -43,6 +43,10 @@
   .move-notation { flex: 1; font-weight: 600; }
   .move-equity { font-family: monospace; font-size: .9rem; color: #aaa; }
   .divider { border: none; border-top: 1px solid #2a2a2a; margin: 1.25rem 0; }
+  .id-row { display: flex; align-items: stretch; gap: .5rem; }
+  .id-row code { flex: 1; }
+  .copy-btn { width: auto; padding: .25rem .8rem; margin: 0; font-size: .8rem;
+              white-space: nowrap; flex: 0 0 auto; }
   .conf-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; }
   .cube-options { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .75rem; }
   .cube-options label { display: flex; align-items: center; gap: .3rem; padding: .3rem .6rem; border: 1px solid #444; border-radius: 4px; cursor: pointer; font-size: .9rem; color: #ccc; margin: 0; }
@@ -204,10 +208,16 @@
 <div id="section-ids" style="display:none">
   <hr class="divider">
   <h2>eXtreme Gammon</h2>
-  <code id="xgid-out"></code>
+  <div class="id-row">
+    <code id="xgid-out"></code>
+    <button class="copy-btn" onclick="copyText('xgid-out', this)">Copy</button>
+  </div>
   <p class="caption">Ctrl+V in XG, or File → Import → Position from Clipboard.</p>
   <h2>GNU Backgammon</h2>
-  <code id="gnubg-out"></code>
+  <div class="id-row">
+    <code id="gnubg-out"></code>
+    <button class="copy-btn" onclick="copyText('gnubg-out', this)">Copy</button>
+  </div>
 </div>
 
 <!-- gnubg best moves -->
@@ -241,6 +251,25 @@ const analysisPlies   = {{ analysis_plies }};
 let boardResult = null;
 let imageFile   = null;
 let pollTimer   = null;
+
+async function copyText(elId, btn) {
+  const el = document.getElementById(elId);
+  const text = el ? el.textContent.trim() : '';
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    // Fallback for non-secure contexts where the Clipboard API is blocked.
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  if (btn) {
+    const orig = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = orig; }, 1200);
+  }
+}
 
 // XG-style move colouring by equity loss vs. the best move.
 // <0.02 = fine (default text), 0.02–0.08 = error (green), >=0.08 = blunder (red).
