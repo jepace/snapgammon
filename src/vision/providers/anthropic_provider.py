@@ -1,4 +1,5 @@
 import base64
+import json
 import logging
 
 import anthropic
@@ -41,21 +42,26 @@ class AnthropicProvider(BoardAnalyzerProvider):
                 ],
             }
         ]
-        # Force the exact schema so the model can't drift to a different JSON shape.
-        try:
-            response = self._client.messages.create(
-                model=self._model,
-                max_tokens=2048,
-                system=SYSTEM,
-                messages=messages,
-                output_config={
-                    "format": {"type": "json_schema", "schema": BOARD_JSON_SCHEMA}
-                },
-            )
-        except (TypeError, anthropic.BadRequestError) as exc:
-            # Older SDK / model without structured-output support — degrade gracefully.
-            log.warning("Structured output unavailable (%s); falling back to plain prompt", exc)
-            response = self._client.messages.create(
-                model=self._model, max_tokens=2048, system=SYSTEM, messages=messages,
-            )
-        return next((b.text for b in response.content if b.type == "text"), "")
+        # Force a tool call whose input_schema IS our board schema. Supported on every
+        # SDK version (unlike output_config), and the returned tool input is guaranteed
+        # to match the schema — no prose, no fence, no schema drift.
+        response = self._client.messages.create(
+            model=self._model,
+            max_tokens=2048,
+            system=SYSTEM,
+            messages=messages,
+            tools=[{
+                "name": "report_board",
+                "description": "Report the backgammon board position you read from the photo.",
+                "input_schema": BOARD_JSON_SCHEMA,
+            }],
+            tool_choice={"type": "tool", "name": "report_board"},
+        )
+        for block in response.content:
+            if getattr(block, "type", None) == "tool_use":
+                return json.dumps(block.input)
+        # Fallback: no tool block (shouldn't happen with forced tool_choice).
+        text = next((b.text for b in response.content if getattr(b, "type", None) == "text"), "")
+        if not text:
+            log.warning("No tool_use or text block in Anthropic response")
+        return text
