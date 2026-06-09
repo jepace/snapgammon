@@ -501,11 +501,14 @@ async function runGnubg(jobId) {
       for (const m of data.moves) {
         const medal = m.rank === 1 ? '🥇' : m.rank + '.';
         const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
-        const color = moveColor(bestEq - m.equity);
+        const err = bestEq - m.equity;
+        const color = moveColor(err);
+        const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
         html += `<div style="display:flex;gap:.5rem;padding:.25rem 0;border-bottom:1px solid #222;font-size:.85rem;color:${color}">
           <span style="width:1.2rem;text-align:center">${medal}</span>
           <span style="flex:1;font-weight:600">${m.notation}</span>
-          <span style="font-family:monospace${color ? ';color:'+color : ';color:#aaa'}">${eq}</span>
+          <span style="font-family:monospace;min-width:3.5rem;text-align:right;opacity:.85">${diff}</span>
+          <span style="font-family:monospace;min-width:3.5rem;text-align:right${color ? ';color:'+color : ';color:#aaa'}">${eq}</span>
         </div>`;
       }
       out.innerHTML = html;
