@@ -565,7 +565,7 @@ def generate_ids():
 def history():
     jobs = []
     try:
-        entries = sorted(DATA_DIR.iterdir(), reverse=True)
+        entries = list(DATA_DIR.iterdir())
     except OSError:
         entries = []
     for d in entries:
@@ -578,8 +578,9 @@ def history():
             continue
         if meta.get("status") == "done":
             jobs.append(meta)
-        if len(jobs) >= 50:
-            break
+    # Newest first. created_at is an ISO-8601 UTC string, so it sorts chronologically.
+    jobs.sort(key=lambda m: m.get("created_at") or "", reverse=True)
+    jobs = jobs[:50]
     analysis_cfg = app_cfg.get("analysis", {})
     return render_template("history.html", jobs=jobs,
         analysis_enabled=analysis_cfg.get("enabled", False),
