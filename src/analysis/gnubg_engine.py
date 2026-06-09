@@ -34,8 +34,11 @@ CMD_QUIT        = "quit"
 
 # gnubg prompt is always "(state) " — never a fixed string.
 # e.g. "(No game) ", "(Moving) ", "(Cube action) "
-# We detect it by: buffer ends with ") " and contains at least one newline.
-_PROMPT_SUFFIX  = ") "
+# Two cases:
+#   1. Command with output: multi-line text ending with the prompt — has "\n"
+#   2. Silent command: gnubg emits only the bare prompt, no newline before it
+_PROMPT_SUFFIX   = ") "
+_BARE_PROMPT_RE  = re.compile(r'^\([A-Z][^)]+\) $')  # whole buffer is just a prompt
 
 
 @dataclass
@@ -103,7 +106,7 @@ class GnubgEngine:
             buf += ch
             # Prompt is "(state) " at start of a line — always ends with ") "
             # and is preceded by at least one newline from the output above it.
-            if buf.endswith(_PROMPT_SUFFIX) and "\n" in buf:
+            if buf.endswith(_PROMPT_SUFFIX) and ("\n" in buf or _BARE_PROMPT_RE.match(buf)):
                 self._q.put(buf)
                 buf = ""
 
