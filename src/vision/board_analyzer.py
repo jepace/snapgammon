@@ -1,4 +1,4 @@
-"""Provider-agnostic board analysis: shared prompt, JSON parsing, board conversion."""
+"""Provider-agnostic board analysis: shared prompt, JSON parsing, validation, board conversion."""
 
 import json
 import logging
@@ -8,22 +8,33 @@ from .providers.base import BoardAnalyzerProvider
 
 log = logging.getLogger(__name__)
 
-_BOARD_PROMPT_BASE = """Carefully analyze this backgammon board image.
+_BOARD_PROMPT_BASE = """You are reading a backgammon board photograph. Count every checker with perfect accuracy and return JSON.
 
-BOARD ORIENTATION — how to number the points:
-- The board has TWO rows of 12 triangular points and a vertical BAR in the centre.
-- Player 1's home board (points 1-6) is in the {home_corner} corner of the photo.
-- BOTTOM ROW: points 1-6 on the RIGHT of the bar, points 7-12 on the LEFT.
-- TOP ROW:    points 13-18 on the LEFT of the bar, points 19-24 on the RIGHT.
-- Player 2 moves in the opposite direction; their home board is the opposite corner.
+STRUCTURAL LAWS — never violate these:
+1. Each player has EXACTLY 15 checkers total (on points + bar + borne off).
+2. A point holds only ONE color. If you think you see both colors on a point, recount — one is a mis-read.
+3. "Borne off" means the checker has left the board completely (end of game only). If you can see all 15 checkers somewhere on the board, off = 0.
+
+BOARD ORIENTATION:
+- The board has two rows of 12 triangular points with a vertical BAR in the centre.
+- Player 1's home board (points 1–6) is in the {home_corner} corner of the photo.
+- BOTTOM ROW: points  1– 6 on the RIGHT of the bar,  points  7–12 on the LEFT.
+- TOP ROW:    points 13–18 on the LEFT of the bar,   points 19–24 on the RIGHT.
+- Player 2 moves in the opposite direction; their home is the diagonally opposite corner.
 {extra_hints}
-COUNTING RULES:
-- Count checkers on EVERY point. Stacked checkers are common — count carefully.
-- Each player starts with exactly 15 checkers. Verify your total for each player.
-- Checkers are "off" ONLY if they have been borne off (endgame). If all 15 checkers
-  are visible on the board, off must be 0. Do NOT put checkers off unless you are
-  certain some are missing from the board entirely.
-- If the total you count is less than 15, recount before marking any as off.
+COUNTING PROTOCOL — follow this exactly:
+Step 1. For EACH of the 24 points, working left-to-right across the bottom then right-to-left across the top:
+  - State the color you see (or "empty").
+  - Count the full stack disc by disc from the point tip outward. Tall stacks (5, 6, even 8 checkers) are common.
+Step 2. Count bar checkers for each color.
+Step 3. Tally: p1_total = all p1 point counts + p1 bar + p1 off. It MUST equal 15.
+  If p1_total ≠ 15, identify which point(s) look tallest or most ambiguous and recount them before writing your answer.
+  Same for p2.
+
+ALSO READ FROM THE PHOTO if visible:
+- dice: the two dice showing — report as a 2-digit string e.g. "31" (higher die first). Empty string "" if not visible or not yet rolled.
+- cube: the doubling cube face value (1, 2, 4, 8, 16, 32, or 64). Use 1 if no cube is visible.
+- cube_owner: "p1" if player 1 owns the cube, "p2" if player 2 owns it, "center" if centered or absent.
 
 Return ONLY valid JSON — no prose, no markdown fences:
 {{
@@ -31,6 +42,9 @@ Return ONLY valid JSON — no prose, no markdown fences:
   "player2_color": "short color description, e.g. white",
   "orientation_note": "brief note about orientation used, or empty string",
   "confidence": "high | medium | low",
+  "dice": "",
+  "cube": 1,
+  "cube_owner": "center",
   "board": {{
     "1":  [p1_count, p2_count],
     "2":  [p1_count, p2_count],
@@ -61,6 +75,19 @@ Return ONLY valid JSON — no prose, no markdown fences:
   "off": [p1_off_count, p2_off_count]
 }}"""
 
+_RECHECK_PROMPT_BASE = """You analyzed this backgammon board but the result has the following errors:
+
+{errors}
+
+Look at the board again. Pay close attention to the specific points or counts mentioned above.
+Reminders:
+- Each player must have EXACTLY 15 checkers (points + bar + off).
+- One color per point — never both.
+- Count tall stacks disc by disc.
+- Dice, cube, and cube_owner: re-read from the photo; don't change if they were already correct.
+
+Return a fully corrected JSON object in exactly the same format — no prose, no fences."""
+
 HOME_CORNERS = {
     "bottom-right": "bottom-right",
     "bottom-left":  "bottom-left",
@@ -75,6 +102,33 @@ def build_prompt(home_corner: str = "bottom-right", extra_hints: str = "") -> st
         home_corner=HOME_CORNERS.get(home_corner, "bottom-right"),
         extra_hints=hint_line,
     )
+
+
+def build_recheck_prompt(errors: list[str]) -> str:
+    return _RECHECK_PROMPT_BASE.format(errors="\n".join(f"- {e}" for e in errors))
+
+
+def validate_result(result: dict) -> list[str]:
+    """Return list of human-readable error strings. Empty list = valid."""
+    errors = []
+    board = result.get("board", {})
+    bar = result.get("bar", [0, 0])
+    off = result.get("off", [0, 0])
+
+    t1 = sum(int(v[0]) for v in board.values()) + int(bar[0]) + int(off[0])
+    t2 = sum(int(v[1]) for v in board.values()) + int(bar[1]) + int(off[1])
+
+    if t1 != 15:
+        errors.append(f"Player 1 total is {t1} (must be 15)")
+    if t2 != 15:
+        errors.append(f"Player 2 total is {t2} (must be 15)")
+
+    for pt, counts in board.items():
+        c1, c2 = int(counts[0]), int(counts[1])
+        if c1 > 0 and c2 > 0:
+            errors.append(f"Point {pt} has both colors ({c1} P1, {c2} P2) — impossible")
+
+    return errors
 
 
 def classify_error(exc: Exception) -> tuple[str, float]:
@@ -100,6 +154,35 @@ def analyze_board_once(image_bytes: bytes, provider: BoardAnalyzerProvider, prom
         return json.loads(text)
     except json.JSONDecodeError as exc:
         raise ValueError(f"Provider returned non-JSON:\n{text}") from exc
+
+
+def analyze_board_with_recheck(
+    image_bytes: bytes,
+    provider: BoardAnalyzerProvider,
+    prompt: str,
+    max_rechecks: int = 2,
+) -> tuple[dict, list[str]]:
+    """Analyze board, automatically re-reading if validation fails.
+
+    Returns (result, remaining_errors). remaining_errors is empty on clean read.
+    """
+    result = analyze_board_once(image_bytes, provider, prompt)
+    errors = validate_result(result)
+
+    for attempt in range(max_rechecks):
+        if not errors:
+            break
+        log.warning("Validation failed (attempt %d/%d): %s", attempt + 1, max_rechecks, errors)
+        recheck_prompt = build_recheck_prompt(errors)
+        result = analyze_board_once(image_bytes, provider, recheck_prompt)
+        errors = validate_result(result)
+
+    if errors:
+        log.warning("Still invalid after %d recheck(s): %s", max_rechecks, errors)
+    else:
+        log.info("Board validated clean")
+
+    return result, errors
 
 
 def claude_result_to_board(result: dict, player_is_p1: bool) -> list[int]:

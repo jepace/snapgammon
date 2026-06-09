@@ -14,7 +14,8 @@ from flask import Flask, render_template, request, jsonify, send_file, abort
 import config as cfg
 from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes, CV2_AVAILABLE
 from vision.board_analyzer import (
-    analyze_board_once, build_prompt, classify_error, claude_result_to_board
+    analyze_board_with_recheck, build_prompt, classify_error,
+    claude_result_to_board, validate_result,
 )
 from xgid import generate_xgid
 from gnubg_id import generate_gnubg_id
@@ -150,11 +151,13 @@ def _run_analysis(job_id: str) -> None:
         log.info("Job %s: attempt %d via %s/%s", job_id[:8], attempt, provider_name, model)
 
         try:
-            result = analyze_board_once(send_bytes, provider, prompt)
-            log.info("Job %s: done on attempt %d — confidence=%s",
-                     job_id[:8], attempt, result.get("confidence"))
+            result, errors = analyze_board_with_recheck(send_bytes, provider, prompt)
+            log.info("Job %s: done on attempt %d — confidence=%s errors=%d",
+                     job_id[:8], attempt, result.get("confidence"), len(errors))
             _update_job(job_id, status="done", result=result,
-                        message="Done", finished_at=datetime.now().isoformat())
+                        validation_errors=errors,
+                        message="Done" if not errors else f"Done (⚠️ {len(errors)} validation issue(s) — check checker counts)",
+                        finished_at=datetime.now().isoformat())
             _save_meta(job_id)
             return
 

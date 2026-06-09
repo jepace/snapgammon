@@ -63,6 +63,9 @@ def detect_and_warp(img, target_size: int = 1024):
         return resized, False
 
     rect = _order_corners(board_contour)
+    if not _is_plausible_board(rect, rh, rw):
+        return resized, False
+
     tl, tr, br, bl = rect
     width = int(max(np.linalg.norm(br - bl), np.linalg.norm(tr - tl)))
     height = int(max(np.linalg.norm(tr - br), np.linalg.norm(tl - bl)))
@@ -71,6 +74,36 @@ def detect_and_warp(img, target_size: int = 1024):
     M = cv2.getPerspectiveTransform(rect, dst)
     warped = cv2.warpPerspective(resized, M, (width, height))
     return warped, True
+
+
+def _is_plausible_board(rect, img_h: int, img_w: int) -> bool:
+    """Sanity-check a detected quad before warping.
+
+    Rejects quads that are too small, too square/too elongated (backgammon
+    boards are roughly 1.5–2.5:1 landscape or portrait), or not convex.
+    """
+    tl, tr, br, bl = rect
+    w = float(max(np.linalg.norm(br - bl), np.linalg.norm(tr - tl)))
+    h = float(max(np.linalg.norm(tr - br), np.linalg.norm(tl - bl)))
+    if w == 0 or h == 0:
+        return False
+
+    # Must cover at least 20% of the image area
+    area = cv2.contourArea(rect)
+    if area < img_h * img_w * 0.20:
+        return False
+
+    # Aspect ratio: board is wider than tall or taller than wide, but not extreme
+    ratio = max(w, h) / min(w, h)
+    if ratio < 1.1 or ratio > 4.0:
+        return False
+
+    # Must be convex
+    hull = cv2.convexHull(rect.astype("int32"))
+    if len(hull) != 4:
+        return False
+
+    return True
 
 
 def _order_corners(pts):
