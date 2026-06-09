@@ -24,6 +24,8 @@ Within each group the points are numbered consecutively (1,2,3,… toward the ba
 the same consecutive pattern for each group). Player 2 moves opposite to Player 1.
 {extra_hints}
 COUNTING PROTOCOL:
+Step 0. BEFORE counting checkers, scan the board for the two dice and the doubling cube
+  (details below). Note them now so you don't forget them after the counting work.
 Step 1. For each of the 24 points, identify the color (or empty) then count the stack disc by disc.
   Tall stacks (5, 6, 8+ checkers) are common — count every layer.
 Step 2. Count bar checkers for each color.
