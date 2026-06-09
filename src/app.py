@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -461,6 +462,26 @@ def job_status(job_id):
 
     return jsonify({k: v for k, v in job.items()
                     if k not in ("api_key", "_image_bytes")})
+
+
+@app.route("/job/<job_id>", methods=["DELETE"])
+def job_delete(job_id):
+    if not _is_valid_job_id(job_id):
+        return jsonify(error="Invalid job id"), 400
+
+    with _jobs_lock:
+        _jobs.pop(job_id, None)
+
+    job_dir = _job_dir(job_id)
+    try:
+        if job_dir.exists():
+            shutil.rmtree(job_dir)
+    except OSError as exc:
+        log.warning("Failed to delete job %s on disk: %s", job_id[:8], exc)
+        return jsonify(error="Could not delete this item"), 500
+
+    log.info("Job %s: deleted", job_id[:8])
+    return jsonify(ok=True)
 
 
 @app.route("/job/<job_id>/image")

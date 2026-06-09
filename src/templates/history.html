@@ -94,6 +94,8 @@
     <div class="job-actions">
       <button onclick="toggleDetail('{{ job.job_id }}')">Expand</button>
       <button class="sec" onclick="rerun('{{ job.job_id }}')">Re-run AI</button>
+      <button class="sec" onclick="deleteJob('{{ job.job_id }}')"
+              style="color:#e05c5c">Delete</button>
     </div>
 
     <div class="detail" id="detail-{{ job.job_id }}"
@@ -200,6 +202,14 @@
 <script>
 const analysisEnabled = {{ analysis_enabled | tojson }};
 const analysisPlies   = {{ analysis_plies }};
+
+// XG-style move colouring by equity loss vs. the best move.
+// <0.02 = fine (default text), 0.02–0.08 = error (green), >=0.08 = blunder (red).
+function moveColor(err) {
+  if (err >= 0.08) return '#e05c5c';   // blunder
+  if (err >= 0.02) return '#4caf50';   // error
+  return '';                           // pretty good → default colour
+}
 
 function openLightbox(src) {
   document.getElementById('lightbox-img').src = src;
@@ -376,6 +386,22 @@ function setRerunStatus(jobId, html, cls='') {
     html ? `<div class="alert ${cls}" style="margin-top:.5rem">${html}</div>` : '';
 }
 
+async function deleteJob(jobId) {
+  if (!confirm('Delete this history item? This cannot be undone.')) return;
+  try {
+    const resp = await fetch(`/job/${jobId}`, {method: 'DELETE'});
+    if (!resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      alert(data.error || 'Could not delete this item');
+      return;
+    }
+    const card = document.getElementById('job-' + jobId);
+    if (card) card.remove();
+  } catch (e) {
+    alert('Network error: ' + e.message);
+  }
+}
+
 async function rerun(jobId) {
   setRerunStatus(jobId, '<span class="spinner"></span>Submitting re-run…', 'info');
   document.getElementById('detail-' + jobId).classList.add('open');
@@ -445,13 +471,15 @@ async function runGnubg(jobId) {
     } else if (data.moves && data.moves.length) {
       let html = '';
       if (data.cube_action) html += `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
+      const bestEq = data.moves[0].equity;   // rank 1 = best
       for (const m of data.moves) {
         const medal = m.rank === 1 ? '🥇' : m.rank + '.';
         const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
-        html += `<div style="display:flex;gap:.5rem;padding:.25rem 0;border-bottom:1px solid #222;font-size:.85rem">
+        const color = moveColor(bestEq - m.equity);
+        html += `<div style="display:flex;gap:.5rem;padding:.25rem 0;border-bottom:1px solid #222;font-size:.85rem;color:${color}">
           <span style="width:1.2rem;text-align:center">${medal}</span>
           <span style="flex:1;font-weight:600">${m.notation}</span>
-          <span style="font-family:monospace;color:#aaa">${eq}</span>
+          <span style="font-family:monospace${color ? ';color:'+color : ';color:#aaa'}">${eq}</span>
         </div>`;
       }
       out.innerHTML = html;

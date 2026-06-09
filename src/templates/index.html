@@ -242,6 +242,14 @@ let boardResult = null;
 let imageFile   = null;
 let pollTimer   = null;
 
+// XG-style move colouring by equity loss vs. the best move.
+// <0.02 = fine (default text), 0.02–0.08 = error (green), >=0.08 = blunder (red).
+function moveColor(err) {
+  if (err >= 0.08) return '#e05c5c';   // blunder
+  if (err >= 0.02) return '#4caf50';   // error
+  return '';                           // pretty good → default colour
+}
+
 function switchTab(name) {
   document.querySelectorAll('.tab').forEach((t, i) =>
     t.classList.toggle('active', ['upload','camera'][i] === name));
@@ -563,10 +571,12 @@ async function runGnubgAnalysis() {
     } else if (data.moves && data.moves.length) {
       let html = '';
       if (data.cube_action) html += `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
+      const bestEq = data.moves[0].equity;   // rank 1 = best
       for (const m of data.moves) {
         const medal = m.rank === 1 ? '🥇' : m.rank + '.';
         const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
-        html += `<div class="move-row"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-equity">${eq}</span></div>`;
+        const color = moveColor(bestEq - m.equity);
+        html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-equity" style="color:${color}">${eq}</span></div>`;
       }
       content.innerHTML = html;
     } else {
