@@ -15,11 +15,14 @@ gnubg command notes (tested against gnubg 1.06 / FreeBSD pkg):
 If your gnubg version uses different command names, update CMD_* constants below.
 """
 
+import logging
 import re
 import queue
 import subprocess
 import threading
 from dataclasses import dataclass, field
+
+log = logging.getLogger(__name__)
 
 
 CMD_SET_BOARD   = "set board {position_id}"
@@ -105,9 +108,12 @@ class GnubgEngine:
         return chunk
 
     def _cmd(self, command: str, timeout: float = 60) -> str:
+        log.info("gnubg << %s", command)
         self._proc.stdin.write(command + "\n")
         self._proc.stdin.flush()
-        return self._drain(timeout=timeout)
+        result = self._drain(timeout=timeout)
+        log.info("gnubg >> %s", result.replace("\n", "\\n"))
+        return result
 
     def restart(self) -> None:
         try:
