@@ -15,15 +15,13 @@ STRUCTURAL LAWS — never violate these:
 2. A point holds only ONE color. If you think you see both colors on a point, recount — one is a mis-read.
 3. "Borne off" means the checker has left the board completely (late game only). If all 15 checkers are visible on the board, none are borne off.
 
-AUTHORITATIVE ORIENTATION — do not override this with your own visual guess:
-The user has physically examined this board and confirmed the layout below.
-Number the points EXACTLY as stated. If your visual reading seems to contradict this,
-you have made an identification error — recount within the given numbering, do NOT reinterpret.
-- The board has two rows of 12 triangular points with a vertical BAR in the centre.
-- Player 1's home board (points 1–6) is in the {home_corner} corner of the photo.
-- BOTTOM ROW: points  1– 6 are to the RIGHT of the bar │ points  7–12 are to the LEFT.
-- TOP ROW:    points 13–18 are to the LEFT of the bar  │ points 19–24 are to the RIGHT.
-- Player 2 moves in the opposite direction; their home board is the diagonally opposite corner.
+AUTHORITATIVE ORIENTATION — the user physically examined this board and confirmed it.
+Use EXACTLY this point numbering. If your visual reading seems to contradict it, you
+mis-identified a point — recount within this numbering, do NOT renumber the board.
+The board has four quadrants around a central vertical BAR:
+{quadrant_layout}
+Within each group the points are numbered consecutively (1,2,3,… toward the bar for 1–6;
+the same consecutive pattern for each group). Player 2 moves opposite to Player 1.
 {extra_hints}
 COUNTING PROTOCOL:
 Step 1. For each of the 24 points, identify the color (or empty) then count the stack disc by disc.
@@ -41,7 +39,8 @@ Doubling cube: a separate larger cube sitting on the board rail or beside it. It
 Cube owner: "p1" if the cube is on P1's side, "p2" if on P2's side, "center" if on the bar rail
   between both players or not present.
 
-Return ONLY valid JSON — no prose, no markdown fences:
+Think briefly if you must, then return your answer as a single JSON object in a ```json
+code block. Use this exact shape:
 {{
   "player1_color": "short color description, e.g. dark brown",
   "player2_color": "short color description, e.g. white",
@@ -89,20 +88,38 @@ Reminders:
 - Count tall stacks disc by disc.
 - The orientation was given to you authoritatively — do not change it.
 
-Return a fully corrected JSON object in exactly the same format — no prose, no fences."""
+Return a fully corrected JSON object in exactly the same format, in a ```json code block."""
 
-HOME_CORNERS = {
-    "bottom-right": "bottom-right",
-    "bottom-left":  "bottom-left",
-    "top-right":    "top-right",
-    "top-left":     "top-left",
-}
+HOME_CORNERS = ("bottom-right", "bottom-left", "top-right", "top-left")
+
+
+def _quadrant_layout(home_corner: str) -> str:
+    """Describe which photo quadrant holds each point group, derived from the home corner.
+
+    Backgammon geometry: points 1–6 (home) and 7–12 (outer) share the home player's
+    row, split by the bar; 13–18 sits above 7–12 and 19–24 sits above 1–6 (point 24
+    is directly across from point 1). Everything follows from which corner is home.
+    """
+    if home_corner not in HOME_CORNERS:
+        home_corner = "bottom-right"
+    vert, horiz = home_corner.split("-")          # e.g. "bottom", "left"
+    other_vert = "top" if vert == "bottom" else "bottom"
+    other_horiz = "right" if horiz == "left" else "left"
+    groups = [
+        ("Points  1–6  (Player 1's HOME board)", vert, horiz),
+        ("Points  7–12 (Player 1's outer board)", vert, other_horiz),
+        ("Points 13–18", other_vert, other_horiz),
+        ("Points 19–24", other_vert, horiz),
+    ]
+    return "\n".join(
+        f"- {label}: the {v}-{h} quadrant of the photo." for label, v, h in groups
+    )
 
 
 def build_prompt(home_corner: str = "bottom-right", extra_hints: str = "") -> str:
     hint_line = f"Additional context: {extra_hints}\n" if extra_hints.strip() else ""
     return _BOARD_PROMPT_BASE.format(
-        home_corner=HOME_CORNERS.get(home_corner, "bottom-right"),
+        quadrant_layout=_quadrant_layout(home_corner),
         extra_hints=hint_line,
     )
 
@@ -163,16 +180,68 @@ def classify_error(exc: Exception) -> tuple[str, float]:
     return "error", 10
 
 
+def _extract_json(text: str) -> dict:
+    """Pull the JSON object out of a model response, however it's wrapped.
+
+    Models love to narrate before answering and wrap the result in ```json fences.
+    We must NEVER discard a parseable answer just because it has prose around it —
+    that wastes a paid API call. Strategy, in order:
+      1. Whole string parses as JSON.
+      2. The content of a ```json (or ```) fence parses.
+      3. The first balanced {...} object (brace-scanned, string-aware) parses.
+    """
+    text = text.strip()
+
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+
+    # Any fenced code block — grab the largest one and try it.
+    for m in sorted(re.finditer(r"```(?:json)?\s*(.*?)```", text, re.DOTALL),
+                    key=lambda m: len(m.group(1)), reverse=True):
+        try:
+            return json.loads(m.group(1).strip())
+        except json.JSONDecodeError:
+            continue
+
+    # Brace-scan: find the first balanced object, ignoring braces inside strings.
+    start = text.find("{")
+    while start != -1:
+        depth, in_str, esc = 0, False, False
+        for i in range(start, len(text)):
+            c = text[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif c == "\\":
+                    esc = True
+                elif c == '"':
+                    in_str = False
+            elif c == '"':
+                in_str = True
+            elif c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    candidate = text[start:i + 1]
+                    try:
+                        return json.loads(candidate)
+                    except json.JSONDecodeError:
+                        break  # not valid; advance to next '{'
+        start = text.find("{", start + 1)
+
+    raise ValueError(f"No parseable JSON object in response:\n{text[:800]}")
+
+
 def analyze_board_once(image_bytes: bytes, provider: BoardAnalyzerProvider, prompt: str) -> dict:
     """Single attempt — raises on any failure. Retry logic is the caller's job."""
     raw = provider.analyze(image_bytes, prompt)
-    text = raw.strip()
-    text = re.sub(r"^```(?:json)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text)
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"Provider returned non-JSON:\n{text}") from exc
+    result = _extract_json(raw)
+    if not isinstance(result, dict) or "board" not in result:
+        raise ValueError(f"Parsed JSON is not a board result:\n{str(result)[:400]}")
+    return result
 
 
 def analyze_board_with_recheck(
