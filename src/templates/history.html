@@ -89,8 +89,7 @@
     <div class="job-conf">
       {% set conf = job.result.confidence if job.result else '' %}
       {% if conf == 'high' %}🟢{% elif conf == 'medium' %}🟡{% elif conf == 'low' %}🔴{% endif %}
-      {{ conf }}
-      {% if job.result %}— {{ job.result.player1_color }} vs {{ job.result.player2_color }}{% endif %}
+      {{ conf }}{% if job.corrected %} · ✎ corrected{% endif %}
     </div>
     <div class="job-model">{{ job.provider }}/{{ job.model }} · {{ job.home_corner }}</div>
     <div class="job-actions">
@@ -126,10 +125,10 @@
           <label>Your checkers (which color?)</label>
           <div class="radio-group">
             <label><input type="radio" name="yc-{{ job.job_id }}" value="p1" checked
-                          onchange="onFormChange('{{ job.job_id }}')">
+                          onchange="onPerspectiveChange('{{ job.job_id }}')">
               {{ job.result.player1_color }}</label><br>
             <label><input type="radio" name="yc-{{ job.job_id }}" value="p2"
-                          onchange="onFormChange('{{ job.job_id }}')">
+                          onchange="onPerspectiveChange('{{ job.job_id }}')">
               {{ job.result.player2_color }}</label>
           </div>
         </div>
@@ -180,9 +179,9 @@
 
       <h2>Detected position <span style="font-size:.75rem;color:#666;font-weight:normal">— edit to correct</span></h2>
       <div id="pip-bar-{{ job.job_id }}" class="pip-bar">
-        <span>{{ job.result.player1_color }}: <span class="pip-val" id="p1pip-{{ job.job_id }}">—</span> pips</span>
+        <span><span id="p1lbl-{{ job.job_id }}">Me</span>: <span class="pip-val" id="p1pip-{{ job.job_id }}">—</span> pips</span>
         <span id="ckstat-{{ job.job_id }}"></span>
-        <span>{{ job.result.player2_color }}: <span class="pip-val" id="p2pip-{{ job.job_id }}">—</span> pips</span>
+        <span><span id="p2lbl-{{ job.job_id }}">Opp</span>: <span class="pip-val" id="p2pip-{{ job.job_id }}">—</span> pips</span>
       </div>
       <div id="pgrid-{{ job.job_id }}"></div>
 
@@ -270,8 +269,18 @@ function initJob(jobId) {
 
 function renderPositionGrid(jobId) {
   const result = boardResults[jobId];
-  const p1 = result.player1_color || 'P1';
-  const p2 = result.player2_color || 'P2';
+  // Label columns by perspective (Me / Opp), not the AI's unreliable colours.
+  // Which physical color is "me" comes from the "Your checkers" selection.
+  const yc = document.querySelector(`input[name="yc-${jobId}"]:checked`)?.value || 'p1';
+  const c1 = result.player1_color, c2 = result.player2_color;
+  const hint = c => c ? `<br><span style="font-size:.7rem;color:#777;font-weight:normal">${c}</span>` : '';
+  const p1 = (yc === 'p1' ? 'Me' : 'Opp') + hint(c1);
+  const p2 = (yc === 'p1' ? 'Opp' : 'Me') + hint(c2);
+  // Keep the pip-bar labels in sync with the perspective.
+  const l1 = document.getElementById('p1lbl-' + jobId);
+  const l2 = document.getElementById('p2lbl-' + jobId);
+  if (l1) l1.textContent = (yc === 'p1' ? 'Me' : 'Opp') + (c1 ? ` (${c1})` : '');
+  if (l2) l2.textContent = (yc === 'p1' ? 'Opp' : 'Me') + (c2 ? ` (${c2})` : '');
 
   function row(label, pt, c1, c2) {
     const jid = jobId;
@@ -382,6 +391,12 @@ function updatePipCounts(jobId) {
     gbtn.disabled = !valid;
     gbtn.title = valid ? '' : 'Fix the position (checker counts) before analyzing';
   }
+}
+
+function onPerspectiveChange(jobId) {
+  // Flipping "Your checkers" relabels the Me/Opp columns, so redraw the grid.
+  if (boardResults[jobId]) renderPositionGrid(jobId);
+  onFormChange(jobId);
 }
 
 function onFormChange(jobId) {
