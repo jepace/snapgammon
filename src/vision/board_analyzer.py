@@ -105,14 +105,23 @@ def analyze_board_once(image_bytes: bytes, provider: BoardAnalyzerProvider, prom
 def claude_result_to_board(result: dict, player_is_p1: bool) -> list[int]:
     """Convert provider JSON result to a 26-element board-state list.
 
+    board[0]    = player-on-roll bar
+    board[1-24] = points 1-24 from the player-on-roll's OWN perspective
+                  (pt1 = their home/ace, pt24 = their starting far point)
+    board[25]   = opponent bar (negative)
+
     Positive values = player-on-roll checkers, negative = opponent.
     """
     board = [0] * 26
 
     for pt_str, counts in result["board"].items():
-        pt = int(pt_str)
+        pt = int(pt_str)   # pt is in P1's numbering (from the AI)
         p1, p2 = int(counts[0]), int(counts[1])
-        board[pt] = (p1 - p2) if player_is_p1 else (p2 - p1)
+        if player_is_p1:
+            board[pt] = p1 - p2
+        else:
+            # P2 is on roll; their pt i = P1's pt (25-i), so mirror the index
+            board[25 - pt] = p2 - p1
 
     p1_bar, p2_bar = int(result["bar"][0]), int(result["bar"][1])
     if player_is_p1:

@@ -38,7 +38,8 @@ CMD_QUIT        = "quit"
 #   1. Command with output: multi-line text ending with the prompt — has "\n"
 #   2. Silent command: gnubg emits only the bare prompt, no newline before it
 _PROMPT_SUFFIX   = ") "
-_BARE_PROMPT_RE  = re.compile(r'^\([A-Z][^)]+\) $')  # whole buffer is just a prompt
+# Match any "(word) " style prompt — case-insensitive, any chars inside parens
+_BARE_PROMPT_RE  = re.compile(r'^\([^)]+\) $')  # whole buffer is just a prompt
 
 
 @dataclass
@@ -101,17 +102,27 @@ class GnubgEngine:
         while True:
             ch = self._proc.stdout.read(1)
             if not ch:
+                log.warning("gnubg reader: EOF — process ended")
                 self._q.put(None)  # EOF / process died
                 return
             buf += ch
-            # Prompt is "(state) " at start of a line — always ends with ") "
-            # and is preceded by at least one newline from the output above it.
-            if buf.endswith(_PROMPT_SUFFIX) and ("\n" in buf or _BARE_PROMPT_RE.match(buf)):
-                self._q.put(buf)
-                buf = ""
+            if buf.endswith(_PROMPT_SUFFIX):
+                has_nl = "\n" in buf
+                bare_match = bool(_BARE_PROMPT_RE.match(buf))
+                log.debug(
+                    "gnubg reader: ends with ') ', len=%d has_nl=%s bare=%s buf=%r",
+                    len(buf), has_nl, bare_match, buf[-80:],
+                )
+                if has_nl or bare_match:
+                    log.debug("gnubg reader: emitting chunk len=%d", len(buf))
+                    self._q.put(buf)
+                    buf = ""
 
     def _drain(self, timeout: float = 60) -> str:
-        chunk = self._q.get(timeout=timeout)
+        try:
+            chunk = self._q.get(timeout=timeout)
+        except queue.Empty:
+            raise TimeoutError(f"gnubg did not respond within {timeout}s")
         if chunk is None:
             raise RuntimeError("gnubg process ended unexpectedly")
         return chunk

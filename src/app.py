@@ -24,6 +24,8 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
+# Verbose gnubg reader output to diagnose prompt-detection issues
+logging.getLogger("analysis.gnubg_engine").setLevel(logging.DEBUG)
 log = logging.getLogger(__name__)
 
 app = Flask(__name__)
