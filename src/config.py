@@ -10,7 +10,8 @@ CONFIG_PATH = Path(__file__).parent.parent / "config.json"
 _DEFAULTS = {
     "provider": "gemini",
     "anthropic": {"api_key": "", "model": "claude-opus-4-7"},
-    "gemini": {"api_key": "", "model": "gemini-2.5-flash"},
+    # Pro (not Flash) by default — accuracy matters far more than speed here.
+    "gemini": {"api_key": "", "model": "gemini-2.5-pro"},
     "analysis": {
         "enabled": False,
         "plies": 3,
@@ -50,12 +51,13 @@ def make_provider(
     raise ValueError(f"Unknown provider: {provider_name!r}. Supported: anthropic, gemini")
 
 
+# Models are listed best-for-this-task first. For board reading, prefer the
+# strongest (Pro / Opus) over the fast (Flash / Haiku) variants — counting and
+# spatial accuracy matter more than latency.
 PROVIDER_MODELS = {
     "gemini": [
+        "gemini-2.5-pro",
         "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-3-flash",
         "gemini-2.0-flash",
     ],
     "anthropic": ["claude-opus-4-7", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"],

@@ -1,5 +1,6 @@
 {
-  "_comment": "Copy this file to config.json and fill in your keys. Only the active provider's key is required.",
+  "_comment": "Copy this file to config.json and fill in your keys. Set 'provider' to the one you want active; only that provider's key is strictly required. To A/B test, fill in BOTH keys and flip 'provider' between runs (or use tools/eval_accuracy.py).",
+  "_model_advice": "For board reading, accuracy beats speed. Prefer gemini-2.5-pro or claude-opus-4-7 over the Flash/Haiku variants — they count checkers and follow the orientation protocol far more reliably.",
   "provider": "gemini",
   "anthropic": {
     "api_key": "",
@@ -7,11 +8,11 @@
   },
   "gemini": {
     "api_key": "",
-    "model": "gemini-2.0-flash"
+    "model": "gemini-2.5-pro"
   },
   "analysis": {
     "enabled": false,
-    "plies": 2,
+    "plies": 3,
     "gnubg_path": "gnubg"
   }
 }
