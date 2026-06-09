@@ -20,6 +20,7 @@ import re
 import queue
 import subprocess
 import threading
+import time
 from dataclasses import dataclass, field
 
 log = logging.getLogger(__name__)
@@ -77,14 +78,19 @@ class GnubgEngine:
         )
         t = threading.Thread(target=self._reader, daemon=True)
         t.start()
-        # Consume startup banner. If gnubg doesn't emit a prompt immediately
-        # (some builds don't until they receive input), poke it with a newline.
-        try:
-            self._drain(timeout=10)
-        except queue.Empty:
-            self._proc.stdin.write("\n")
-            self._proc.stdin.flush()
-            self._drain(timeout=10)
+        # Drain ALL startup output. gnubg emits multiple chunks (board + banner
+        # + prompt) so we loop until the queue is quiet for 2 seconds.
+        # Poke with a newline first in case this build needs input to emit a prompt.
+        self._proc.stdin.write("\n")
+        self._proc.stdin.flush()
+        chunks = []
+        while True:
+            try:
+                chunk = self._q.get(timeout=2)
+                chunks.append(chunk)
+            except queue.Empty:
+                break
+        log.info("gnubg startup consumed %d chunk(s)", len(chunks))
 
     def _reader(self) -> None:
         """Background thread: read stdout char-by-char, push chunks at prompts."""
