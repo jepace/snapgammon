@@ -326,22 +326,29 @@ async function pollJob(jobId) {
       return;
     }
     clearInterval(pollTimer); pollTimer = null;
+    setReadBtn('📷 Read Board with AI');
     if (job.status === 'done') {
       setMsg(job.warp_msg || '', job.warp_msg ? 'success' : '');
       boardResult = job.result;
-      // Ensure board has all 24 points
+      if (!boardResult || !boardResult.board) {
+        setMsg('AI returned an empty result — try again', 'error');
+        return;
+      }
       for (let i = 1; i <= 24; i++) {
         if (!boardResult.board[String(i)]) boardResult.board[String(i)] = [0, 0];
       }
       if (!boardResult.bar) boardResult.bar = [0, 0];
       if (!boardResult.off) boardResult.off = [0, 0];
       showResult(boardResult);
-      setReadBtn('📷 Read Board with AI');
     } else {
       setMsg(job.message || 'AI reading failed', 'error');
-      setReadBtn('📷 Read Board with AI');
     }
-  } catch (e) { /* network blip */ }
+  } catch (e) {
+    console.error('pollJob error:', e);
+    clearInterval(pollTimer); pollTimer = null;
+    setReadBtn('📷 Read Board with AI');
+    setMsg('Unexpected error — check browser console', 'error');
+  }
 }
 
 function showResult(result) {
