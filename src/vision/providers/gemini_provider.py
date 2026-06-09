@@ -3,7 +3,7 @@ import logging
 
 from PIL import Image
 
-from .base import BoardAnalyzerProvider, BOARD_JSON_SCHEMA
+from .base import BoardAnalyzerProvider
 
 log = logging.getLogger(__name__)
 
@@ -29,21 +29,11 @@ class GeminiProvider(BoardAnalyzerProvider):
             data=buf.getvalue(),
             mime_type="image/jpeg",
         )
-        # Force JSON output matching the canonical schema so the model can't drift.
-        try:
-            config = self._types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=BOARD_JSON_SCHEMA,
-            )
-            response = self._client.models.generate_content(
-                model=self._model_name,
-                contents=[prompt, image_part],
-                config=config,
-            )
-        except Exception as exc:
-            log.warning("Gemini structured output unavailable (%s); plain prompt", exc)
-            response = self._client.models.generate_content(
-                model=self._model_name,
-                contents=[prompt, image_part],
-            )
+        # Let the model reason freely before answering — forcing immediate JSON
+        # (response_schema) denies it the scratchpad it needs to count stacks.
+        # _extract_json() pulls the JSON block out of the surrounding prose.
+        response = self._client.models.generate_content(
+            model=self._model_name,
+            contents=[prompt, image_part],
+        )
         return response.text
