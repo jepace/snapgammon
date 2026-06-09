@@ -168,6 +168,14 @@
       </div>
       <div id="pgrid-{{ job.job_id }}"></div>
 
+      {% if analysis_enabled %}
+      <div style="margin-top:.75rem">
+        <button id="gbtn-{{ job.job_id }}" class="sec"
+                onclick="runGnubg('{{ job.job_id }}')">🎲 Get best moves</button>
+        <div id="gout-{{ job.job_id }}" style="margin-top:.5rem"></div>
+      </div>
+      {% endif %}
+
       {% endif %}
       <div id="rerun-status-{{ job.job_id }}"></div>
     </div>
@@ -176,6 +184,9 @@
 {% endfor %}
 
 <script>
+const analysisEnabled = {{ analysis_enabled | tojson }};
+const analysisPlies   = {{ analysis_plies }};
+
 function openLightbox(src) {
   document.getElementById('lightbox-img').src = src;
   document.getElementById('lightbox').classList.add('open');
@@ -306,27 +317,11 @@ function onFormChange(jobId) {
 }
 
 async function generateIds(jobId) {
-  const result = boardResults[jobId];
-  if (!result) return;
-  const payload = {
-    result,
-    analysis_enabled: false,
-    form: {
-      your_color:   document.querySelector(`input[name="yc-${jobId}"]:checked`).value,
-      whos_turn:    document.querySelector(`input[name="wt-${jobId}"]:checked`).value,
-      cube_owner:   document.querySelector(`input[name="co-${jobId}"]:checked`).value,
-      cube_value:   parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`).value),
-      my_score:     parseInt(document.getElementById('ms-'+jobId).value)||0,
-      opp_score:    parseInt(document.getElementById('os-'+jobId).value)||0,
-      match_length: parseInt(document.getElementById('ml-'+jobId).value)||0,
-      dice:         document.getElementById('di-'+jobId).value.trim(),
-      is_crawford:  document.getElementById('cr-'+jobId).checked,
-    }
-  };
+  if (!boardResults[jobId]) return;
   try {
     const resp = await fetch('/generate-ids', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify(payload),
+      body: JSON.stringify(formPayload(jobId, false)),
     });
     const data = await resp.json();
     if (!resp.ok) return;
@@ -367,6 +362,66 @@ async function rerun(jobId) {
     pollRerun(jobId, data.job_id);
   } catch (e) {
     setRerunStatus(jobId, 'Error: ' + e.message, 'error');
+  }
+}
+
+function formPayload(jobId, includeAnalysis) {
+  const dice = document.getElementById('di-'+jobId).value.trim();
+  return {
+    result: boardResults[jobId],
+    analysis_enabled: includeAnalysis && analysisEnabled && /^\d\d$/.test(dice),
+    analysis_plies: analysisPlies,
+    form: {
+      your_color:   document.querySelector(`input[name="yc-${jobId}"]:checked`).value,
+      whos_turn:    document.querySelector(`input[name="wt-${jobId}"]:checked`).value,
+      cube_owner:   document.querySelector(`input[name="co-${jobId}"]:checked`).value,
+      cube_value:   parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`).value),
+      my_score:     parseInt(document.getElementById('ms-'+jobId).value)||0,
+      opp_score:    parseInt(document.getElementById('os-'+jobId).value)||0,
+      match_length: parseInt(document.getElementById('ml-'+jobId).value)||0,
+      dice,
+      is_crawford:  document.getElementById('cr-'+jobId).checked,
+    }
+  };
+}
+
+async function runGnubg(jobId) {
+  if (!boardResults[jobId]) return;
+  const btn  = document.getElementById('gbtn-' + jobId);
+  const out  = document.getElementById('gout-' + jobId);
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Asking gnubg…';
+  out.innerHTML = '';
+  try {
+    const resp = await fetch('/generate-ids', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(formPayload(jobId, true)),
+    });
+    const data = await resp.json();
+    if (!resp.ok) { out.innerHTML = `<div class="alert error">Error: ${data.error || 'failed'}</div>`; return; }
+    if (data.gnubg_error) {
+      out.innerHTML = `<div class="alert error">gnubg error: ${data.gnubg_error}</div>`;
+    } else if (data.moves && data.moves.length) {
+      let html = '';
+      if (data.cube_action) html += `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
+      for (const m of data.moves) {
+        const medal = m.rank === 1 ? '🥇' : m.rank + '.';
+        const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
+        html += `<div style="display:flex;gap:.5rem;padding:.25rem 0;border-bottom:1px solid #222;font-size:.85rem">
+          <span style="width:1.2rem;text-align:center">${medal}</span>
+          <span style="flex:1;font-weight:600">${m.notation}</span>
+          <span style="font-family:monospace;color:#aaa">${eq}</span>
+        </div>`;
+      }
+      out.innerHTML = html;
+    } else {
+      out.innerHTML = '<div class="alert warn">gnubg returned no moves — are the dice set?</div>';
+    }
+  } catch (e) {
+    out.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🎲 Get best moves';
   }
 }
 

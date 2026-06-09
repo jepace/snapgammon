@@ -337,7 +337,11 @@ def history():
                 jobs.append(meta)
         except Exception:
             continue
-    return render_template("history.html", jobs=jobs[:50])
+    analysis_cfg = app_cfg.get("analysis", {})
+    return render_template("history.html", jobs=jobs[:50],
+        analysis_enabled=analysis_cfg.get("enabled", False),
+        analysis_plies=int(analysis_cfg.get("plies", 2)),
+    )
 
 
 if __name__ == "__main__":
