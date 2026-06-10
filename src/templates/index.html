@@ -184,9 +184,9 @@
     <div>
       <label>Cube owned by</label>
       <div class="radio-group">
-        <label><input type="radio" name="cube_owner" value="center" checked> Center</label>
-        <label><input type="radio" name="cube_owner" value="me"> Me</label>
-        <label><input type="radio" name="cube_owner" value="opp"> Opponent</label>
+        <label><input type="radio" name="cube_owner" value="center" checked onchange="onCubeOwnerChange(this)"> Center</label>
+        <label><input type="radio" name="cube_owner" value="me" onchange="onCubeOwnerChange(this)"> Me</label>
+        <label><input type="radio" name="cube_owner" value="opp" onchange="onCubeOwnerChange(this)"> Opponent</label>
       </div>
     </div>
     <div>
@@ -553,6 +553,14 @@ function updatePipCounts() {
     gbtn.disabled = !valid;
     gbtn.title = valid ? '' : 'Fix the position (checker counts) before analyzing';
   }
+}
+
+function onCubeOwnerChange(el) {
+  if (el.value === 'center') {
+    const v1 = document.querySelector('input[name=cube_value][value="1"]');
+    if (v1) v1.checked = true;
+  }
+  onFormChange();
 }
 
 function onFormChange() {

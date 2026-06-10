@@ -18,8 +18,8 @@ function renderBoardSVG(result, opts) {
 
   // Cube / dice opts
   const isCrawford   = !!opts.crawford;
-  const cubeValue    = isCrawford ? 1 : (opts.cubeValue || 1);
   const cubeOwner    = isCrawford ? 'center' : (opts.cubeOwner || 'center');
+  const cubeValue    = (isCrawford || cubeOwner === 'center') ? 1 : (opts.cubeValue || 1);
   const diceStr      = opts.dice       || '';       // e.g. "61"
   const diceOwner    = opts.diceOwner  || 'me';     // 'me' | 'opp'
   // Score opts

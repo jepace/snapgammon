@@ -168,11 +168,11 @@
       </div>
       <div class="radio-group" style="margin-bottom:.5rem">
         <label><input type="radio" name="co-{{ job.job_id }}" value="center" checked
-                      onchange="onFormChange('{{ job.job_id }}')"> Center</label>
+                      onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> Center</label>
         <label><input type="radio" name="co-{{ job.job_id }}" value="me"
-                      onchange="onFormChange('{{ job.job_id }}')"> Me</label>
+                      onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> Me</label>
         <label><input type="radio" name="co-{{ job.job_id }}" value="opp"
-                      onchange="onFormChange('{{ job.job_id }}')"> Opponent</label>
+                      onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> Opponent</label>
         <label><input type="checkbox" id="cr-{{ job.job_id }}"
                       onchange="onFormChange('{{ job.job_id }}')"> Crawford</label>
       </div>
@@ -460,6 +460,14 @@ function updatePipCounts(jobId) {
 function onPerspectiveChange(jobId) {
   // Flipping "Your checkers" relabels the Me/Opp columns, so redraw the grid.
   if (boardResults[jobId]) renderPositionGrid(jobId);
+  onFormChange(jobId);
+}
+
+function onCubeOwnerChange(el, jobId) {
+  if (el.value === 'center') {
+    const v1 = document.querySelector(`input[name="cv-${jobId}"][value="1"]`);
+    if (v1) v1.checked = true;
+  }
   onFormChange(jobId);
 }
 
