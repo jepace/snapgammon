@@ -114,8 +114,7 @@
 
     <div class="detail" id="detail-{{ job.job_id }}"
          {% if job.result %}data-result="{{ job.result | tojson | forceescape }}"{% endif %}
-         {% if job.form %}data-form="{{ job.form | tojson | forceescape }}"{% endif %}
-         {% if job.analysis %}data-analysis="{{ job.analysis | tojson | forceescape }}"{% endif %}>
+         {% if job.form %}data-form="{{ job.form | tojson | forceescape }}"{% endif %}>
       {% if job.result %}
       <div style="font-size:.8rem;color:#666;margin-bottom:.5rem">
         {% set conf = job.result.confidence if job.result else '' %}
@@ -157,9 +156,11 @@
         <div><label>Match length (0=money)</label>
           <input type="number" id="ml-{{ job.job_id }}" value="0" min="0" max="99"
                  oninput="onFormChange('{{ job.job_id }}')"></div>
+        {% if not analysis_enabled %}
         <div><label>Dice</label>
           <input type="text" id="di-{{ job.job_id }}" maxlength="2" placeholder="e.g. 31"
                  oninput="onFormChange('{{ job.job_id }}')"></div>
+        {% endif %}
       </div>
       <label>Cube</label>
       <div class="cube-options">
@@ -217,6 +218,12 @@
       <div id="gcache-{{ job.job_id }}" style="margin-top:.75rem"></div>
       <div style="display:flex;align-items:flex-end;gap:.5rem;margin-top:.5rem">
         <div>
+          <label style="font-size:.8rem">Dice</label>
+          <input type="text" id="di-{{ job.job_id }}" maxlength="2" placeholder="e.g. 31"
+                 style="width:5rem;margin-bottom:0"
+                 oninput="onFormChange('{{ job.job_id }}')">
+        </div>
+        <div>
           <label style="font-size:.8rem">Depth</label>
           <select id="ply-{{ job.job_id }}" style="margin-bottom:0;font-size:.85rem">
             <option value="2">2-ply</option>
@@ -239,6 +246,9 @@
 
 <script src="{{ url_for('static', filename='board.js') }}"></script>
 <script>
+const _savedAnalysis = {
+  {% for job in jobs %}{% if job.analysis %}'{{ job.job_id }}': {{ job.analysis | tojson }},{% endif %}{% endfor %}
+};
 const analysisEnabled = {{ analysis_enabled | tojson }};
 const analysisPlies   = {{ analysis_plies }};
 
@@ -320,9 +330,8 @@ function initJob(jobId) {
   renderPositionGrid(jobId);
   generateIds(jobId);
   // Render any previously saved analysis
-  if (d.dataset.analysis) {
-    try { renderCachedAnalysis(jobId, JSON.parse(d.dataset.analysis)); } catch (e) {}
-  }
+  const cached = _savedAnalysis[jobId];
+  if (cached) renderCachedAnalysis(jobId, cached);
 }
 
 function applyForm(jobId, f) {
@@ -666,7 +675,7 @@ async function rerun(jobId) {
 }
 
 function formPayload(jobId, includeAnalysis) {
-  const dice = document.getElementById('di-'+jobId).value.trim();
+  const dice = (document.getElementById('di-'+jobId)?.value || '').trim();
   return {
     result: boardResults[jobId],
     analysis_enabled: includeAnalysis && analysisEnabled,
@@ -733,9 +742,7 @@ function persistAndCacheAnalysis(jobId, data) {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(a),
   }).catch(() => {});
-  // Update the in-memory data-analysis so re-expands show the fresh result
-  const d = document.getElementById('detail-' + jobId);
-  if (d) d.dataset.analysis = JSON.stringify(a);
+  _savedAnalysis[jobId] = a;
   // Clear the old cached display — fresh result is in gout already
   const cache = document.getElementById('gcache-' + jobId);
   if (cache) cache.innerHTML = '';
