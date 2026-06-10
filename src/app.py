@@ -394,6 +394,30 @@ def index():
     )
 
 
+@app.route("/new-manual", methods=["POST"])
+def new_manual():
+    """Create an empty job for manual position entry (no image, no AI)."""
+    job_id = str(uuid.uuid4())
+    job_dir = _job_dir(job_id)
+    job_dir.mkdir(parents=True, exist_ok=True)
+    empty_result = {
+        "board": {str(i): [0, 0] for i in range(1, 25)},
+        "bar": [0, 0], "off": [0, 0], "confidence": "manual",
+    }
+    meta = {
+        "job_id": job_id, "status": "done",
+        "created_at": _now(), "provider": "manual", "model": "manual",
+        "home_corner": "bottom-right", "extra_hints": "",
+        "result": empty_result,
+    }
+    (job_dir / "meta.json").write_text(json.dumps(meta, indent=2))
+    with _jobs_lock:
+        _jobs[job_id] = meta.copy()
+        _evict_jobs_locked()
+    _prune_job_dirs()
+    return jsonify(job_id=job_id)
+
+
 @app.route("/analyze-image", methods=["POST"])
 def analyze_image():
     client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown")

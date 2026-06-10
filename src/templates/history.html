@@ -85,8 +85,8 @@
      {% if job.form %}data-thumbform="{{ job.form | tojson | forceescape }}"{% endif %}>
   {% if job.result %}
   <div class="board-thumb" id="thumb-{{ job.job_id }}"
-       onclick="openLightbox('/job/{{ job.job_id }}/image')"
-       title="Click to see photo"></div>
+       {% if job.provider != 'manual' %}onclick="openLightbox('/job/{{ job.job_id }}/image')" title="Click to see photo"{% endif %}
+       style="{% if job.provider == 'manual' %}cursor:default{% endif %}"></div>
   {% else %}
   <img src="/job/{{ job.job_id }}/image" alt="board"
        onclick="openLightbox('/job/{{ job.job_id }}/image')"
@@ -101,9 +101,12 @@
       {% if conf == 'high' %}🟢{% elif conf == 'medium' %}🟡{% elif conf == 'low' %}🔴{% endif %}
       {{ conf }}{% if job.corrected %} · ✎ corrected{% endif %}
     </div>
-    <div class="job-model">{{ job.provider }}/{{ job.model }} · {{ job.home_corner }}</div>
+    <div class="job-model">{% if job.provider == 'manual' %}✏️ manual entry{% else %}{{ job.provider }}/{{ job.model }} · {{ job.home_corner }}{% endif %}</div>
     <div class="job-actions">
       <button onclick="toggleDetail('{{ job.job_id }}')">Expand</button>
+      {% if job.result %}
+      <button class="sec" onclick="copyJob('{{ job.job_id }}')">Copy</button>
+      {% endif %}
       <button class="sec" onclick="rerun('{{ job.job_id }}')">Re-run AI</button>
       <button class="sec" onclick="deleteJob('{{ job.job_id }}')"
               style="color:#e05c5c">Delete</button>
@@ -560,6 +563,57 @@ async function deleteJob(jobId) {
     }
     const card = document.getElementById('job-' + jobId);
     if (card) card.remove();
+  } catch (e) {
+    alert('Network error: ' + e.message);
+  }
+}
+
+async function copyJob(jobId) {
+  // Ensure detail is initialised so boardResults[jobId] is populated.
+  if (!boardResults[jobId]) initJob(jobId);
+  const result = boardResults[jobId];
+  if (!result) return;
+
+  // Resolve form state — use saved form if detail isn't open yet.
+  const d = document.getElementById('detail-' + jobId);
+  let form;
+  if (d && d.dataset.form) {
+    try { form = JSON.parse(d.dataset.form); } catch (e) { form = {}; }
+  }
+  if (d && d.classList.contains('open')) {
+    const dice = document.getElementById('di-'+jobId)?.value?.trim() || '';
+    form = {
+      whos_turn:    document.querySelector(`input[name="wt-${jobId}"]:checked`)?.value || 'me',
+      cube_owner:   document.querySelector(`input[name="co-${jobId}"]:checked`)?.value || 'center',
+      cube_value:   parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`)?.value || '1'),
+      my_score:     parseInt(document.getElementById('ms-'+jobId)?.value)||0,
+      opp_score:    parseInt(document.getElementById('os-'+jobId)?.value)||0,
+      match_length: parseInt(document.getElementById('ml-'+jobId)?.value)||0,
+      dice, is_crawford: document.getElementById('cr-'+jobId)?.checked || false,
+    };
+  }
+
+  try {
+    // 1. Create a blank manual job.
+    const nr = await fetch('/new-manual', {method: 'POST'});
+    const nd = await nr.json();
+    if (!nr.ok) { alert(nd.error || 'Could not create copy'); return; }
+    const newId = nd.job_id;
+
+    // 2. Save the current position + form into the new job.
+    const srcName = (document.getElementById('name-'+jobId)?.value || '').trim();
+    const payload = Object.assign({}, result, {
+      name: srcName ? srcName + ' (copy)' : '',
+      form: form || {},
+      xgid:     (document.getElementById('xgid-'+jobId)?.textContent  || '').trim(),
+      gnubg_id: (document.getElementById('gnubg-'+jobId)?.textContent || '').trim(),
+    });
+    const sr = await fetch(`/job/${newId}/result`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    if (!sr.ok) { const sd = await sr.json().catch(() => ({})); alert(sd.error || 'Save failed'); return; }
+    window.location.reload();
   } catch (e) {
     alert('Network error: ' + e.message);
   }

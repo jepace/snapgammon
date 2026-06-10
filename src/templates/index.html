@@ -92,6 +92,7 @@
 <div class="tabs">
   <div class="tab active" onclick="switchTab('upload')">📁 Upload</div>
   <div class="tab" onclick="switchTab('camera')">📷 Camera</div>
+  <div class="tab" onclick="switchTab('manual')">✏️ Manual</div>
 </div>
 <div id="tab-upload" class="tab-panel active">
   <input type="file" id="file-input" accept="image/*" onchange="onFileSelected(this)">
@@ -101,6 +102,9 @@
   <video id="camera-preview" autoplay playsinline></video>
   <button id="snap-btn" onclick="snapPhoto()">📸 Snap</button>
   <canvas id="snap-canvas" style="display:none"></canvas>
+</div>
+<div id="tab-manual" class="tab-panel">
+  <button onclick="startManual()" style="width:auto;padding:.5rem 1rem;margin-top:.5rem">✏️ Enter position manually</button>
 </div>
 
 <div style="margin-top:.75rem">
@@ -291,10 +295,28 @@ function moveColor(err) {
 }
 
 function switchTab(name) {
-  document.querySelectorAll('.tab').forEach((t, i) =>
-    t.classList.toggle('active', ['upload','camera'][i] === name));
-  document.querySelectorAll('.tab-panel').forEach((p, i) =>
-    p.classList.toggle('active', ['tab-upload','tab-camera'][i] === 'tab-' + name));
+  const names = ['upload', 'camera', 'manual'];
+  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', names[i] === name));
+  document.querySelectorAll('.tab-panel').forEach((p, i) => p.classList.toggle('active', names[i] === name));
+}
+
+async function startManual() {
+  setMsg('<span class="spinner"></span>Creating blank position…', 'info');
+  try {
+    const resp = await fetch('/new-manual', {method: 'POST'});
+    const data = await resp.json();
+    if (!resp.ok) { setMsg(data.error || 'Failed', 'error'); return; }
+    currentJobId = data.job_id;
+    boardResult = {
+      board: Object.fromEntries(Array.from({length: 24}, (_, i) => [String(i+1), [0, 0]])),
+      bar: [0, 0], off: [15, 15], confidence: 'manual',
+    };
+    setMsg('');
+    document.getElementById('read-btn').disabled = true;
+    showResult(boardResult);
+  } catch (e) {
+    setMsg('Network error: ' + e.message, 'error');
+  }
 }
 
 function onFileSelected(input) {
