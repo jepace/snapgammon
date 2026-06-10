@@ -746,6 +746,7 @@ def generate_ids():
     return jsonify(response)
 
 
+@app.route("/saved")
 @app.route("/history")
 def history():
     jobs = []
