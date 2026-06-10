@@ -119,9 +119,9 @@
 
       <h2>Position</h2>
       <div id="pip-bar-{{ job.job_id }}" class="pip-bar">
-        <span><span id="p1lbl-{{ job.job_id }}">Me</span>: <span class="pip-val" id="p1pip-{{ job.job_id }}">—</span> pips</span>
+        <span><span id="p1lbl-{{ job.job_id }}">White</span>: <span class="pip-val" id="p1pip-{{ job.job_id }}">—</span> pips</span>
         <span id="ckstat-{{ job.job_id }}"></span>
-        <span><span id="p2lbl-{{ job.job_id }}">Opp</span>: <span class="pip-val" id="p2pip-{{ job.job_id }}">—</span> pips</span>
+        <span><span id="p2lbl-{{ job.job_id }}">Black</span>: <span class="pip-val" id="p2pip-{{ job.job_id }}">—</span> pips</span>
       </div>
       <div id="board-{{ job.job_id }}" style="margin:.5rem 0"></div>
       <div id="pgrid-{{ job.job_id }}"></div>
@@ -132,9 +132,9 @@
           <label>On roll</label>
           <div class="radio-group">
             <label><input type="radio" name="wt-{{ job.job_id }}" value="me" checked
-                          onchange="onFormChange('{{ job.job_id }}')"> Me (white)</label>
+                          onchange="onFormChange('{{ job.job_id }}')"> White</label>
             <label><input type="radio" name="wt-{{ job.job_id }}" value="opp"
-                          onchange="onFormChange('{{ job.job_id }}')"> Opponent</label>
+                          onchange="onFormChange('{{ job.job_id }}')"> Black</label>
           </div>
         </div>
       </div>
@@ -166,9 +166,9 @@
         <label><input type="radio" name="co-{{ job.job_id }}" value="center" checked
                       onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> Center</label>
         <label><input type="radio" name="co-{{ job.job_id }}" value="me"
-                      onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> Me</label>
+                      onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> White</label>
         <label><input type="radio" name="co-{{ job.job_id }}" value="opp"
-                      onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> Opponent</label>
+                      onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> Black</label>
         <label><input type="checkbox" id="cr-{{ job.job_id }}"
                       onchange="onFormChange('{{ job.job_id }}')"> Crawford</label>
       </div>
@@ -328,12 +328,12 @@ function applyForm(jobId, f) {
 
 function renderPositionGrid(jobId) {
   const result = boardResults[jobId];
-  const p1 = 'White (me)';
-  const p2 = 'Black (opp)';
+  const p1 = 'White';
+  const p2 = 'Black';
   const l1 = document.getElementById('p1lbl-' + jobId);
   const l2 = document.getElementById('p2lbl-' + jobId);
-  if (l1) l1.textContent = 'White (me)';
-  if (l2) l2.textContent = 'Black (opp)';
+  if (l1) l1.textContent = 'White';
+  if (l2) l2.textContent = 'Black';
 
   function row(label, pt, c1, c2) {
     const jid = jobId;

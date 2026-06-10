@@ -145,9 +145,9 @@
 
   <h2>Detected position <span style="font-size:.8rem;color:#666;font-weight:normal">— edit to correct</span></h2>
   <div id="pip-bar" class="pip-bar" style="display:none">
-    <span><span id="p1-color-pip">P1</span>: <span class="pip-val" id="p1-pips">0</span> pips</span>
+    <span><span id="p1-color-pip">White</span>: <span class="pip-val" id="p1-pips">0</span> pips</span>
     <span id="checker-status"></span>
-    <span><span id="p2-color-pip">P2</span>: <span class="pip-val" id="p2-pips">0</span> pips</span>
+    <span><span id="p2-color-pip">Black</span>: <span class="pip-val" id="p2-pips">0</span> pips</span>
   </div>
   <div id="board-display" style="margin:.5rem 0"></div>
   <div id="position-grid"></div>
@@ -163,8 +163,8 @@
     <div>
       <label>On roll</label>
       <div class="radio-group">
-        <label><input type="radio" name="whos_turn" value="me" checked onchange="renderBoard()"> Me (white)</label><br>
-        <label><input type="radio" name="whos_turn" value="opp" onchange="renderBoard()"> Opponent</label>
+        <label><input type="radio" name="whos_turn" value="me" checked onchange="renderBoard()"> White</label>
+        <label><input type="radio" name="whos_turn" value="opp" onchange="renderBoard()"> Black</label>
       </div>
     </div>
   </div>
@@ -187,8 +187,8 @@
       <label>Cube owned by</label>
       <div class="radio-group">
         <label><input type="radio" name="cube_owner" value="center" checked onchange="onCubeOwnerChange(this)"> Center</label>
-        <label><input type="radio" name="cube_owner" value="me" onchange="onCubeOwnerChange(this)"> Me</label>
-        <label><input type="radio" name="cube_owner" value="opp" onchange="onCubeOwnerChange(this)"> Opponent</label>
+        <label><input type="radio" name="cube_owner" value="me" onchange="onCubeOwnerChange(this)"> White</label>
+        <label><input type="radio" name="cube_owner" value="opp" onchange="onCubeOwnerChange(this)"> Black</label>
       </div>
     </div>
     <div>
@@ -436,7 +436,7 @@ function showResult(result) {
   const conf = result.confidence || '?';
   const icon = {high: '🟢', medium: '🟡', low: '🔴'}[conf] || '⚪';
   document.getElementById('conf-badge').textContent = `${icon} ${conf}`;
-  document.getElementById('p1-color-pip').textContent = 'White (me)';
+  document.getElementById('p1-color-pip').textContent = 'White';
   document.getElementById('p2-color-pip').textContent = 'Black';
 
   // Auto-fill dice from photo if the model read them
