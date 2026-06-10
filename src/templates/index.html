@@ -170,8 +170,8 @@
   </div>
 
   <div class="row3">
-    <div><label>My score</label><input type="number" id="my_score" min="0" max="50" value="0"></div>
-    <div><label>Opp score</label><input type="number" id="opp_score" min="0" max="50" value="0"></div>
+    <div><label>White score</label><input type="number" id="my_score" min="0" max="50" value="0"></div>
+    <div><label>Black score</label><input type="number" id="opp_score" min="0" max="50" value="0"></div>
     <div><label>Match length (0=money)</label><input type="number" id="match_length" min="0" max="99" value="0"></div>
   </div>
 
@@ -482,25 +482,21 @@ function renderPositionGrid(result) {
     return `<tr><td>${label}</td><td>${stepper(0,c1)}</td><td>${stepper(1,c2)}</td></tr>`;
   }
 
-  function half(from, to, step) {
+  function half(from, to, step, extra) {
     let h = `<table><tr><th>Pt</th><th>${p1}</th><th>${p2}</th></tr>`;
     for (let i = from; step > 0 ? i <= to : i >= to; i += step) {
       const [c1, c2] = result.board[String(i)] || [0, 0];
       h += row(i, i, c1, c2);
     }
+    if (extra) h += `<tr><td colspan="3" style="padding:.3rem 0 0;border-bottom:1px solid #333"></td></tr>` + extra;
     return h + '</table>';
   }
 
   const [b1, b2] = result.bar || [0, 0];
   const [o1, o2] = result.off || [0, 0];
-  const extras = `<table style="margin-top:.5rem">
-    <tr><th>Pt</th><th>${p1}</th><th>${p2}</th></tr>
-    ${row('Bar', 'bar', b1, b2)}
-    ${row('Off', 'off', o1, o2)}
-  </table>`;
 
   document.getElementById('position-grid').innerHTML =
-    `<div class="pos-grid">${half(1,12,1)}${half(24,13,-1)}</div>${extras}`;
+    `<div class="pos-grid">${half(1,12,1,row('Bar','bar',b1,b2))}${half(24,13,-1,row('Off','off',o1,o2))}</div>`;
   document.getElementById('pip-bar').style.display = '';
 
   document.querySelectorAll('.pos-input').forEach(el =>
