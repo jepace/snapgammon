@@ -509,7 +509,8 @@ def job_save_result(job_id):
     allowed = ("player1_color", "player2_color", "confidence",
                "dice", "cube", "cube_owner", "board", "bar", "off")
     result = {k: data[k] for k in allowed if k in data}
-    name = str(data.get("name", "")).strip()[:80]
+    name  = str(data.get("name",  "")).strip()[:80]
+    notes = str(data.get("notes", "")).strip()[:1000]
 
     # Match settings (dice/cube/perspective/scores) — keep only known keys.
     form_in = data.get("form") if isinstance(data.get("form"), dict) else {}
@@ -530,6 +531,7 @@ def job_save_result(job_id):
 
         meta["result"] = result
         meta["name"] = name
+        meta["notes"] = notes
         meta["form"] = form
         # Canonical, portable position record — the IDs encode board+cube+dice+
         # scores+turn. Stored alongside the structured data the editor uses.

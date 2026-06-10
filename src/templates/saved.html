@@ -203,6 +203,12 @@
         <button class="sec" onclick="saveCorrections('{{ job.job_id }}')"
                 style="width:auto;padding:.4rem 1rem;margin:0">💾 Save</button>
       </div>
+      <div style="margin-top:.5rem">
+        <label style="font-size:.8rem">Notes</label>
+        <textarea id="notes-{{ job.job_id }}" maxlength="1000" rows="2"
+                  placeholder="Optional notes about this position…"
+                  style="width:100%;padding:.4rem .6rem;background:#1a1a1a;border:1px solid #444;border-radius:5px;color:#e8e8e8;font-size:.82rem;resize:vertical;font-family:inherit">{{ job.notes or '' }}</textarea>
+      </div>
       <div id="save-status-{{ job.job_id }}" style="font-size:.8rem;margin-top:.3rem"></div>
 
       {% if analysis_enabled %}
@@ -531,11 +537,12 @@ async function saveCorrections(jobId) {
   const result = boardResults[jobId];
   if (!result) return;
   const status = document.getElementById('save-status-' + jobId);
-  const name = (document.getElementById('name-' + jobId)?.value || '').trim();
+  const name  = (document.getElementById('name-'  + jobId)?.value || '').trim();
+  const notes = (document.getElementById('notes-' + jobId)?.value || '').trim();
   const xgid     = (document.getElementById('xgid-'  + jobId)?.textContent || '').trim();
   const gnubg_id = (document.getElementById('gnubg-' + jobId)?.textContent || '').trim();
   const payload = Object.assign({}, result,
-    {name, form: formPayload(jobId, false).form, xgid, gnubg_id});
+    {name, notes, form: formPayload(jobId, false).form, xgid, gnubg_id});
   status.textContent = 'Saving…'; status.style.color = '#888';
   try {
     const resp = await fetch(`/job/${jobId}/result`, {
@@ -602,9 +609,11 @@ async function copyJob(jobId) {
     const newId = nd.job_id;
 
     // 2. Save the current position + form into the new job.
-    const srcName = (document.getElementById('name-'+jobId)?.value || '').trim();
+    const srcName  = (document.getElementById('name-' +jobId)?.value || '').trim();
+    const srcNotes = (document.getElementById('notes-'+jobId)?.value || '').trim();
     const payload = Object.assign({}, result, {
       name: srcName ? srcName + ' (copy)' : '',
+      notes: srcNotes,
       form: form || {},
       xgid:     (document.getElementById('xgid-'+jobId)?.textContent  || '').trim(),
       gnubg_id: (document.getElementById('gnubg-'+jobId)?.textContent || '').trim(),
