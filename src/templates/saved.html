@@ -15,57 +15,23 @@
   .job img { width: 90px; height: 70px; object-fit: contain; background: #000; border-radius: 5px; flex-shrink: 0; cursor: pointer; }
   .board-thumb { width: 90px; height: 70px; flex-shrink: 0; cursor: pointer; border-radius: 5px; overflow: hidden; }
   .board-thumb svg { width: 100% !important; height: 100% !important; max-width: none !important; display: block; }
+  .board-thumb.no-photo { cursor: default; }
   .job-info { flex: 1; min-width: 0; }
+  .job-name { font-weight: 600; margin-bottom: .1rem; }
   .job-date { font-size: .8rem; color: #666; margin-bottom: .2rem; }
-  .job-conf { font-size: .85rem; margin-bottom: .3rem; }
-  .job-model { font-size: .75rem; color: #555; margin-bottom: .5rem; }
+  .job-notes { font-size: .8rem; color: #888; margin-bottom: .4rem; white-space: pre-wrap; word-break: break-word; }
   .job-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
-  .job-actions button { width: auto; padding: .35rem .8rem; font-size: .8rem; margin: 0; }
-  .job-actions button.sec { background: #1e1e1e; border: 1px solid #444; }
-  .detail { display: none; margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #222; }
-  .detail.open { display: block; }
-  code { display: block; font-family: monospace; font-size: .85rem; padding: .5rem .7rem; background: #1a1a1a; border: 1px solid #333; border-radius: 5px; word-break: break-all; user-select: all; margin: .4rem 0; }
+  .job-actions button, .job-actions a.btn { display: inline-block; padding: .35rem .8rem; font-size: .8rem; margin: 0; cursor: pointer; border-radius: 6px; text-decoration: none; }
+  .job-actions a.btn { background: #1a6ef5; color: #fff; border: none; }
+  .job-actions button.sec, .job-actions a.btn.sec { background: #1e1e1e; border: 1px solid #444; color: #e8e8e8; }
   .alert { padding: .5rem .8rem; border-radius: 5px; margin: .4rem 0; font-size: .85rem; }
   .alert.info  { background: #1a2e4a; border: 1px solid #2a4a7a; color: #7ab8ff; }
-  .alert.warn  { background: #2e2000; border: 1px solid #5a4000; color: #ffcc44; }
   .alert.error { background: #2e0f0f; border: 1px solid #5a1a1a; color: #ff6b6b; }
-  h2 { font-size: .95rem; color: #aaa; margin: .75rem 0 .4rem; }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
-  label { display: block; font-size: .8rem; color: #aaa; margin-bottom: .2rem; }
-  input[type=text], input[type=number] { width: 100%; padding: .4rem .6rem; background: #1a1a1a; border: 1px solid #444; border-radius: 5px; color: #e8e8e8; font-size: .85rem; }
-  .radio-group label { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: #e8e8e8; margin-right: .75rem; }
-  .radio-group input[type=radio] { accent-color: #6a9fff; }
-  input[type=checkbox] { accent-color: #6a9fff; margin-right: .35rem; }
-  .cube-options { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .5rem; }
-  .cube-options label { display: flex; align-items: center; gap: .25rem; padding: .25rem .5rem; border: 1px solid #444; border-radius: 4px; cursor: pointer; font-size: .8rem; color: #ccc; margin: 0; }
-  .cube-options label:has(input:checked) { border-color: #6a9fff; background: #0d1e3a; }
   .spinner { display: inline-block; width: .8rem; height: .8rem; border: 2px solid #444; border-top-color: #6a9fff; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: .3rem; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .empty { color: #555; font-size: .9rem; padding: 2rem 0; text-align: center; }
   button { padding: .5rem .9rem; background: #1a6ef5; border: none; border-radius: 6px; color: #fff; font-size: .85rem; cursor: pointer; }
   button.sec { background: #1e1e1e; border: 1px solid #444; }
-  button:disabled { background: #2a2a2a; color: #666; border-color: #333; cursor: not-allowed; }
-  .move-row { display: flex; align-items: center; gap: .5rem; padding: .25rem 0; border-bottom: 1px solid #222; font-size: .85rem; }
-  .move-rank { width: 1.2rem; text-align: center; }
-  .move-notation { flex: 1; font-weight: 600; }
-  .move-diff { font-family: monospace; min-width: 3.5rem; text-align: right; opacity: .85; }
-  .move-equity { font-family: monospace; min-width: 3.5rem; text-align: right; color: #aaa; }
-  /* Position grid */
-  .pos-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
-  .pos-grid table { width: 100%; border-collapse: collapse; font-size: .82rem; }
-  .pos-grid th { text-align: center; padding: .25rem .3rem; border-bottom: 1px solid #333; color: #888; font-size: .75rem; }
-  .pos-grid td { padding: .15rem .1rem; border-bottom: 1px solid #1a1a1a; text-align: center; }
-  .pos-grid td:first-child { color: #888; font-size: .75rem; width: 2rem; padding-left: .3rem; }
-  .stepper { display: inline-flex; align-items: center; gap: .1rem; }
-  .step-btn { width: 1.7rem; height: 1.7rem; padding: 0; font-size: 1.1rem; line-height: 1; background: #2a2a2a; border: 1px solid #555; border-radius: 4px; color: #e8e8e8; cursor: pointer; flex-shrink: 0; }
-  .step-btn:active { background: #3a3a3a; }
-  .pos-input { width: 1.6rem !important; padding: .2rem 0 !important; font-size: .8rem !important; text-align: center; }
-  .pos-input::-webkit-outer-spin-button, .pos-input::-webkit-inner-spin-button { -webkit-appearance: none; }
-  .pos-input { -moz-appearance: textfield; }
-  .pip-bar { display: flex; justify-content: space-between; align-items: center; background: #1a1a1a; border: 1px solid #333; border-radius: 5px; padding: .4rem .6rem; margin: .4rem 0; font-size: .85rem; }
-  .pip-val { font-family: monospace; font-weight: 600; }
-  .checker-warn { font-size: .75rem; color: #ff9944; margin-left: .4rem; }
-  .checker-ok   { font-size: .75rem; color: #4dcc80; margin-left: .4rem; }
   /* Lightbox */
   #lightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 1000; align-items: center; justify-content: center; cursor: zoom-out; }
   #lightbox.open { display: flex; }
@@ -90,176 +56,39 @@
      {% if job.result %}data-thumb="{{ job.result | tojson | forceescape }}"{% endif %}
      {% if job.form %}data-thumbform="{{ job.form | tojson | forceescape }}"{% endif %}>
   {% if job.result %}
-  <div class="board-thumb" id="thumb-{{ job.job_id }}"
-       {% if job.provider != 'manual' %}onclick="openLightbox('/job/{{ job.job_id }}/image')" title="Click to see photo"{% endif %}
-       style="{% if job.provider == 'manual' %}cursor:default{% endif %}"></div>
+  <div class="board-thumb {% if job.provider == 'manual' %}no-photo{% endif %}"
+       id="thumb-{{ job.job_id }}"
+       {% if job.provider != 'manual' %}onclick="openLightbox('/job/{{ job.job_id }}/image')" title="Click to see photo"{% endif %}></div>
   {% else %}
   <img src="/job/{{ job.job_id }}/image" alt="board"
        onclick="openLightbox('/job/{{ job.job_id }}/image')"
        title="Click to enlarge">
   {% endif %}
   <div class="job-info">
-    <div class="job-name" id="name-hdr-{{ job.job_id }}"
-         style="font-weight:600;{% if not job.name %}display:none{% endif %}">{{ job.name or '' }}</div>
-    <div class="job-date">{{ job.created_at[:16].replace('T',' ') }}</div>
+    {% if job.name %}<div class="job-name">{{ job.name }}</div>{% endif %}
+    <div class="job-date">{{ job.created_at[:16].replace('T',' ') }}
+      {% if job.provider != 'manual' %} · {{ job.provider }}/{{ job.model }}{% else %} · ✏️ manual{% endif %}
+      {% if job.corrected %} · ✎ corrected{% endif %}
+    </div>
+    {% if job.notes %}<div class="job-notes">{{ job.notes }}</div>{% endif %}
     <div class="job-actions">
-      <button onclick="toggleDetail('{{ job.job_id }}')">Expand</button>
+      <a class="btn" href="/edit/{{ job.job_id }}">Edit</a>
       {% if job.result %}
       <button class="sec" onclick="copyJob('{{ job.job_id }}')">Copy</button>
       {% endif %}
+      {% if job.provider != 'manual' %}
       <button class="sec" onclick="rerun('{{ job.job_id }}')">Re-run AI</button>
+      {% endif %}
       <button class="sec" onclick="deleteJob('{{ job.job_id }}')"
               style="color:#e05c5c">Delete</button>
     </div>
-
-    <div class="detail" id="detail-{{ job.job_id }}"
-         {% if job.result %}data-result="{{ job.result | tojson | forceescape }}"{% endif %}
-         {% if job.form %}data-form="{{ job.form | tojson | forceescape }}"{% endif %}>
-      {% if job.result %}
-      <div style="font-size:.8rem;color:#666;margin-bottom:.5rem">
-        {% set conf = job.result.confidence if job.result else '' %}
-        {% if conf == 'high' %}🟢{% elif conf == 'medium' %}🟡{% elif conf == 'low' %}🔴{% endif %}
-        {{ conf }}{% if job.corrected %} · ✎ corrected{% endif %}
-        {% if job.provider != 'manual' %} · {{ job.provider }}/{{ job.model }} · {{ job.home_corner }}{% else %} · ✏️ manual entry{% endif %}
-      </div>
-
-      <h2>Position</h2>
-      <div id="pip-bar-{{ job.job_id }}" class="pip-bar">
-        <span><span id="p1lbl-{{ job.job_id }}">White</span>: <span class="pip-val" id="p1pip-{{ job.job_id }}">—</span> pips</span>
-        <span id="ckstat-{{ job.job_id }}"></span>
-        <span><span id="p2lbl-{{ job.job_id }}">Black</span>: <span class="pip-val" id="p2pip-{{ job.job_id }}">—</span> pips</span>
-      </div>
-      <div id="board-{{ job.job_id }}" style="margin:.5rem 0"></div>
-      <div id="pgrid-{{ job.job_id }}"></div>
-
-      <h2>Match details</h2>
-      <div class="row" style="margin-bottom:.5rem">
-        <div>
-          <label>On roll</label>
-          <div class="radio-group">
-            <label><input type="radio" name="wt-{{ job.job_id }}" value="me" checked
-                          onchange="onFormChange('{{ job.job_id }}')"> White</label>
-            <label><input type="radio" name="wt-{{ job.job_id }}" value="opp"
-                          onchange="onFormChange('{{ job.job_id }}')"> Black</label>
-          </div>
-        </div>
-      </div>
-      <div class="row" style="margin-bottom:.5rem">
-        <div><label>White score</label>
-          <input type="number" id="ms-{{ job.job_id }}" value="0" min="0" max="50"
-                 oninput="onFormChange('{{ job.job_id }}')"></div>
-        <div><label>Black score</label>
-          <input type="number" id="os-{{ job.job_id }}" value="0" min="0" max="50"
-                 oninput="onFormChange('{{ job.job_id }}')"></div>
-      </div>
-      <div class="row" style="margin-bottom:.5rem">
-        <div><label>Match length (0=money)</label>
-          <input type="number" id="ml-{{ job.job_id }}" value="0" min="0" max="99"
-                 oninput="onFormChange('{{ job.job_id }}')"></div>
-        {% if not analysis_enabled %}
-        <div><label>Dice</label>
-          <input type="text" id="di-{{ job.job_id }}" maxlength="2" placeholder="e.g. 31"
-                 oninput="onFormChange('{{ job.job_id }}')"></div>
-        {% endif %}
-      </div>
-      <label>Cube</label>
-      <div class="cube-options">
-        {% for v in [1,2,4,8,16,32,64] %}
-        <label><input type="radio" name="cv-{{ job.job_id }}" value="{{ v }}"
-                      {% if v==1 %}checked{% endif %}
-                      onchange="onFormChange('{{ job.job_id }}')"> {{ v }}</label>
-        {% endfor %}
-      </div>
-      <div class="radio-group" style="margin-bottom:.5rem">
-        <label><input type="radio" name="co-{{ job.job_id }}" value="center" checked
-                      onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> Center</label>
-        <label><input type="radio" name="co-{{ job.job_id }}" value="me"
-                      onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> White</label>
-        <label><input type="radio" name="co-{{ job.job_id }}" value="opp"
-                      onchange="onCubeOwnerChange(this,'{{ job.job_id }}')"> Black</label>
-        <label><input type="checkbox" id="cr-{{ job.job_id }}"
-                      onchange="onFormChange('{{ job.job_id }}')"> Crawford</label>
-      </div>
-
-      <h2>IDs</h2>
-      <div id="ids-{{ job.job_id }}">
-        <div style="font-size:.75rem;color:#888;margin-bottom:.2rem">eXtreme Gammon</div>
-        <div style="display:flex;gap:.5rem;align-items:stretch">
-          <code id="xgid-{{ job.job_id }}" style="flex:1"></code>
-          <button class="sec" style="width:auto;padding:.25rem .8rem;font-size:.8rem;white-space:nowrap"
-                  onclick="copyText('xgid-{{ job.job_id }}', this)">Copy</button>
-        </div>
-        <div style="font-size:.75rem;color:#888;margin:.2rem 0">GNU Backgammon</div>
-        <div style="display:flex;gap:.5rem;align-items:stretch">
-          <code id="gnubg-{{ job.job_id }}" style="flex:1"></code>
-          <button class="sec" style="width:auto;padding:.25rem .8rem;font-size:.8rem;white-space:nowrap"
-                  onclick="copyText('gnubg-{{ job.job_id }}', this)">Copy</button>
-        </div>
-      </div>
-
-      <div style="margin-top:.75rem;display:flex;align-items:flex-end;gap:.5rem">
-        <div style="flex:1">
-          <label style="font-size:.8rem">Name</label>
-          <input type="text" id="name-{{ job.job_id }}" maxlength="80"
-                 value="{{ job.name or '' }}" placeholder="e.g. tricky 6-1 bear-off">
-        </div>
-        <button class="sec" onclick="saveCorrections('{{ job.job_id }}')"
-                style="width:auto;padding:.4rem 1rem;margin:0">💾 Save</button>
-      </div>
-      <div style="margin-top:.5rem">
-        <label style="font-size:.8rem">Notes</label>
-        <textarea id="notes-{{ job.job_id }}" maxlength="1000" rows="2"
-                  placeholder="Optional notes about this position…"
-                  style="width:100%;padding:.4rem .6rem;background:#1a1a1a;border:1px solid #444;border-radius:5px;color:#e8e8e8;font-size:.82rem;resize:vertical;font-family:inherit">{{ job.notes or '' }}</textarea>
-      </div>
-      <div id="save-status-{{ job.job_id }}" style="font-size:.8rem;margin-top:.3rem"></div>
-
-      {% if analysis_enabled %}
-      <div id="gcache-{{ job.job_id }}" style="margin-top:.75rem"></div>
-      <div style="display:flex;align-items:flex-end;gap:.5rem;margin-top:.5rem">
-        <div>
-          <label style="font-size:.8rem">Dice</label>
-          <input type="text" id="di-{{ job.job_id }}" maxlength="2" placeholder="e.g. 31"
-                 style="width:5rem;margin-bottom:0"
-                 oninput="onFormChange('{{ job.job_id }}')">
-        </div>
-        <div>
-          <label style="font-size:.8rem">Depth</label>
-          <select id="ply-{{ job.job_id }}" style="margin-bottom:0;font-size:.85rem">
-            <option value="2">2-ply</option>
-            <option value="3">3-ply</option>
-            <option value="4" selected>4-ply</option>
-          </select>
-        </div>
-        <button id="gbtn-{{ job.job_id }}" class="sec"
-                onclick="runGnubg('{{ job.job_id }}')">🎲 Analyze Position</button>
-      </div>
-      <div id="gout-{{ job.job_id }}" style="margin-top:.5rem"></div>
-      {% endif %}
-
-      {% endif %}
-      <div id="rerun-status-{{ job.job_id }}"></div>
-    </div>
+    <div id="rerun-status-{{ job.job_id }}"></div>
   </div>
 </div>
 {% endfor %}
 
 <script src="{{ url_for('static', filename='board.js') }}"></script>
 <script>
-const _savedAnalysis = {
-  {% for job in jobs %}{% if job.analysis %}'{{ job.job_id }}': {{ job.analysis | tojson }},{% endif %}{% endfor %}
-};
-const analysisEnabled = {{ analysis_enabled | tojson }};
-const analysisPlies   = {{ analysis_plies }};
-
-// XG-style move colouring by equity loss vs. the best move.
-// <0.02 = fine (default text), 0.02–0.08 = error (green), >=0.08 = blunder (red).
-function moveColor(err) {
-  if (err >= 0.08) return '#e05c5c';   // blunder
-  if (err >= 0.02) return '#4caf50';   // error
-  return '';                           // pretty good → default colour
-}
-
 function openLightbox(src) {
   document.getElementById('lightbox-img').src = src;
   document.getElementById('lightbox').classList.add('open');
@@ -290,291 +119,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// Per-job mutable board state
-const boardResults = {};
-
-function toggleDetail(jobId) {
-  const d = document.getElementById('detail-' + jobId);
-  d.classList.toggle('open');
-  if (d.classList.contains('open') && !boardResults[jobId]) {
-    initJob(jobId);
-  }
-}
-
-function initJob(jobId) {
-  const d = document.getElementById('detail-' + jobId);
-  const raw = d.dataset.result;
-  if (!raw) return;
-  const result = JSON.parse(raw);
-  // Ensure all 24 points exist
-  for (let i = 1; i <= 24; i++) {
-    if (!result.board[String(i)]) result.board[String(i)] = [0, 0];
-  }
-  if (!result.bar) result.bar = [0, 0];
-  if (!result.off) result.off = [0, 0];
-  // Initialise off from visible count when not already set
-  if (!result.off[0] && !result.off[1]) {
-    let iv1 = 0, iv2 = 0;
-    for (let i = 1; i <= 24; i++) {
-      const [c1, c2] = result.board[String(i)] || [0, 0];
-      iv1 += c1; iv2 += c2;
-    }
-    iv1 += result.bar[0] || 0; iv2 += result.bar[1] || 0;
-    result.off[0] = Math.max(0, 15 - iv1);
-    result.off[1] = Math.max(0, 15 - iv2);
-  }
-  boardResults[jobId] = result;
-  if (d.dataset.form) {
-    try { applyForm(jobId, JSON.parse(d.dataset.form)); } catch (e) {}
-  }
-  renderPositionGrid(jobId);
-  generateIds(jobId);
-  // Render any previously saved analysis
-  const cached = _savedAnalysis[jobId];
-  if (cached) renderCachedAnalysis(jobId, cached);
-}
-
-function applyForm(jobId, f) {
-  const setRadio = (name, val) => {
-    const el = document.querySelector(`input[name="${name}-${jobId}"][value="${val}"]`);
-    if (el) el.checked = true;
-  };
-  const setVal = (id, val) => { const el = document.getElementById(id + '-' + jobId); if (el) el.value = val; };
-  // your_color ignored — white is always me (P1)
-  if (f.whos_turn)             setRadio('wt', f.whos_turn);
-  if (f.cube_owner)            setRadio('co', f.cube_owner);
-  if (f.cube_value != null)    setRadio('cv', f.cube_value);
-  if (f.my_score != null)      setVal('ms', f.my_score);
-  if (f.opp_score != null)     setVal('os', f.opp_score);
-  if (f.match_length != null)  setVal('ml', f.match_length);
-  if (f.dice != null)          setVal('di', f.dice);
-  const cr = document.getElementById('cr-' + jobId);
-  if (cr) cr.checked = !!f.is_crawford;
-}
-
-function renderPositionGrid(jobId) {
-  const result = boardResults[jobId];
-  const p1 = 'White';
-  const p2 = 'Black';
-  const l1 = document.getElementById('p1lbl-' + jobId);
-  const l2 = document.getElementById('p2lbl-' + jobId);
-  if (l1) l1.textContent = 'White';
-  if (l2) l2.textContent = 'Black';
-
-  function row(label, pt, c1, c2) {
-    const jid = jobId;
-    function stepper(pl, val) {
-      return `<div class="stepper">
-        <button class="step-btn" onclick="adj(this,-1)">−</button>
-        <input type="number" class="pos-input" data-job="${jid}" data-pt="${pt}" data-pl="${pl}" value="${val || ''}" min="0" max="15">
-        <button class="step-btn" onclick="adj(this,1)">+</button>
-      </div>`;
-    }
-    return `<tr><td>${label}</td><td>${stepper(0,c1)}</td><td>${stepper(1,c2)}</td></tr>`;
-  }
-
-  function half(from, to, step, extra) {
-    let h = `<table><tr><th>Pt</th><th>${p1}</th><th>${p2}</th></tr>`;
-    for (let i = from; step > 0 ? i <= to : i >= to; i += step) {
-      const [c1, c2] = result.board[String(i)] || [0, 0];
-      h += row(i, i, c1, c2);
-    }
-    if (extra) h += `<tr><td colspan="3" style="padding:.3rem 0 0;border-bottom:1px solid #333"></td></tr>` + extra;
-    return h + '</table>';
-  }
-
-  const [b1, b2] = result.bar || [0, 0];
-  const [o1, o2] = result.off || [0, 0];
-
-  document.getElementById('pgrid-' + jobId).innerHTML =
-    `<div class="pos-grid">${half(1,12,1,row('Bar','bar',b1,b2))}${half(24,13,-1,row('Off','off',o1,o2))}</div>`;
-
-  document.querySelectorAll(`[data-job="${jobId}"].pos-input`).forEach(el =>
-    el.addEventListener('input', onPositionEdit));
-
-  updatePipCounts(jobId);
-  renderBoard(jobId);
-}
-
-function adj(btn, delta) {
-  const input = btn.parentElement.querySelector('input');
-  const val = Math.max(0, Math.min(15, (parseInt(input.value) || 0) + delta));
-  input.value = val || '';
-  input.dispatchEvent(new Event('input'));
-}
-
-function onPositionEdit(e) {
-  const jobId = e.target.dataset.job;
-  const pt    = e.target.dataset.pt;
-  const pl    = parseInt(e.target.dataset.pl);
-  const val   = Math.max(0, parseInt(e.target.value) || 0);
-  e.target.value = val || '';
-  const result = boardResults[jobId];
-  if (pt === 'bar') result.bar[pl] = val;
-  else if (pt === 'off') result.off[pl] = val;
-  else result.board[pt][pl] = val;
-  updatePipCounts(jobId);
-  renderBoard(jobId);
-  generateIds(jobId);
-}
-
-function renderBoard(jobId) {
-  const el = document.getElementById('board-' + jobId);
-  if (!el || !boardResults[jobId]) return;
-  const r = boardResults[jobId];
-  const wt       = document.querySelector(`input[name="wt-${jobId}"]:checked`)?.value || 'me';
-  const crawford = document.getElementById('cr-' + jobId)?.checked;
-  const cv       = parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`)?.value || '1');
-  const co       = crawford || cv === 1 ? 'center' : (document.querySelector(`input[name="co-${jobId}"]:checked`)?.value || 'center');
-  const dice     = (document.getElementById('di-' + jobId)?.value || '').trim();
-  const myScore  = parseInt(document.getElementById('ms-' + jobId)?.value) || 0;
-  const oppScore = parseInt(document.getElementById('os-' + jobId)?.value) || 0;
-  const matchLen = parseInt(document.getElementById('ml-' + jobId)?.value) || 0;
-  el.innerHTML = renderBoardSVG(r, {
-    meIsP1: true,
-    crawford, cubeValue: cv, cubeOwner: co,
-    dice, diceOwner: wt,
-    myScore, oppScore, matchLength: matchLen,
-  });
-}
-
-function calcPips(result) {
-  let p1 = 0, p2 = 0;
-  for (let i = 1; i <= 24; i++) {
-    const [c1, c2] = result.board[String(i)] || [0, 0];
-    p1 += i * c1;
-    p2 += (25 - i) * c2;
-  }
-  p1 += 25 * (result.bar?.[0] || 0);
-  p2 += 25 * (result.bar?.[1] || 0);
-  return [p1, p2];
-}
-
-function updatePipCounts(jobId) {
-  const result = boardResults[jobId];
-  if (!result) return;
-  const [p1, p2] = calcPips(result);
-  document.getElementById('p1pip-' + jobId).textContent = p1;
-  document.getElementById('p2pip-' + jobId).textContent = p2;
-
-  let v1 = 0, v2 = 0;
-  for (let i = 1; i <= 24; i++) {
-    const [c1, c2] = result.board[String(i)] || [0, 0];
-    v1 += c1; v2 += c2;
-  }
-  v1 += result.bar?.[0] || 0; v2 += result.bar?.[1] || 0;
-  // off is authoritative — never overwrite it here
-  const off1 = result.off?.[0] || 0;
-  const off2 = result.off?.[1] || 0;
-  const total1 = v1 + off1, total2 = v2 + off2;
-
-  let bothColors = false;
-  for (let i = 1; i <= 24; i++) {
-    const [c1, c2] = result.board[String(i)] || [0, 0];
-    if (c1 > 0 && c2 > 0) { bothColors = true; break; }
-  }
-  const valid = total1 === 15 && total2 === 15 && !bothColors;
-
-  const el = document.getElementById('ckstat-' + jobId);
-  if (bothColors) {
-    el.innerHTML = `<span class="checker-warn">⚠️ a point has both colors</span>`;
-  } else if (valid) {
-    const offTag = (off1 || off2) ? ` · ${off1}/${off2} off` : '';
-    el.innerHTML = `<span class="checker-ok">✓ 15/15${offTag}</span>`;
-  } else {
-    el.innerHTML = `<span class="checker-warn">⚠️ ${total1}/${total2} total (need 15 each)</span>`;
-  }
-
-  const gbtn = document.getElementById('gbtn-' + jobId);
-  if (gbtn) {
-    gbtn.disabled = !valid;
-    gbtn.title = valid ? '' : 'Fix the position (checker counts) before analyzing';
-  }
-}
-
-function onPerspectiveChange(jobId) {
-  // Flipping "Your checkers" relabels the Me/Opp columns, so redraw the grid.
-  if (boardResults[jobId]) renderPositionGrid(jobId);
-  onFormChange(jobId);
-}
-
-function onCubeOwnerChange(el, jobId) {
-  if (el.value === 'center') {
-    const v1 = document.querySelector(`input[name="cv-${jobId}"][value="1"]`);
-    if (v1) v1.checked = true;
-  }
-  onFormChange(jobId);
-}
-
-function onFormChange(jobId) {
-  if (boardResults[jobId]) { renderBoard(jobId); generateIds(jobId); }
-}
-
-async function generateIds(jobId) {
-  if (!boardResults[jobId]) return;
-  try {
-    const resp = await fetch('/generate-ids', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify(formPayload(jobId, false)),
-    });
-    const data = await resp.json();
-    if (!resp.ok) return;
-    document.getElementById('xgid-'  + jobId).textContent = data.xgid;
-    document.getElementById('gnubg-' + jobId).textContent = data.gnubg_id;
-  } catch (e) { /* ignore */ }
-}
-
-function setRerunStatus(jobId, html, cls='') {
-  document.getElementById('rerun-status-' + jobId).innerHTML =
-    html ? `<div class="alert ${cls}" style="margin-top:.5rem">${html}</div>` : '';
-}
-
-async function copyText(elId, btn) {
-  const el = document.getElementById(elId);
-  const text = el ? el.textContent.trim() : '';
-  if (!text) return;
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch (e) {
-    const ta = document.createElement('textarea');
-    ta.value = text; document.body.appendChild(ta);
-    ta.select(); document.execCommand('copy'); ta.remove();
-  }
-  if (btn) {
-    const orig = btn.textContent;
-    btn.textContent = 'Copied!';
-    setTimeout(() => { btn.textContent = orig; }, 1200);
-  }
-}
-
-async function saveCorrections(jobId) {
-  if (!boardResults[jobId]) initJob(jobId);
-  const result = boardResults[jobId];
-  if (!result) return;
-  const status = document.getElementById('save-status-' + jobId);
-  const name  = (document.getElementById('name-'  + jobId)?.value || '').trim();
-  const notes = (document.getElementById('notes-' + jobId)?.value || '').trim();
-  const xgid     = (document.getElementById('xgid-'  + jobId)?.textContent || '').trim();
-  const gnubg_id = (document.getElementById('gnubg-' + jobId)?.textContent || '').trim();
-  const payload = Object.assign({}, result,
-    {name, notes, form: formPayload(jobId, false).form, xgid, gnubg_id});
-  status.textContent = 'Saving…'; status.style.color = '#888';
-  try {
-    const resp = await fetch(`/job/${jobId}/result`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) { status.textContent = data.error || 'Save failed'; status.style.color = '#e05c5c'; return; }
-    status.textContent = '✓ Saved'; status.style.color = '#4caf50';
-    // Reflect the new name in the card header without a reload.
-    const hdr = document.getElementById('name-hdr-' + jobId);
-    if (hdr) { hdr.textContent = name; hdr.style.display = name ? '' : 'none'; }
-  } catch (e) {
-    status.textContent = 'Network error: ' + e.message; status.style.color = '#e05c5c';
-  }
-}
-
 async function deleteJob(jobId) {
   if (!confirm('Delete this saved position? This cannot be undone.')) return;
   try {
@@ -592,66 +136,41 @@ async function deleteJob(jobId) {
 }
 
 async function copyJob(jobId) {
-  // Ensure detail is initialised so boardResults[jobId] is populated.
-  if (!boardResults[jobId]) initJob(jobId);
-  const result = boardResults[jobId];
-  if (!result) return;
-
-  // Resolve form state — use saved form if detail isn't open yet.
-  const d = document.getElementById('detail-' + jobId);
-  let form;
-  if (d && d.dataset.form) {
-    try { form = JSON.parse(d.dataset.form); } catch (e) { form = {}; }
-  }
-  if (d && d.classList.contains('open')) {
-    const dice = document.getElementById('di-'+jobId)?.value?.trim() || '';
-    form = {
-      whos_turn:    document.querySelector(`input[name="wt-${jobId}"]:checked`)?.value || 'me',
-      cube_owner:   document.querySelector(`input[name="co-${jobId}"]:checked`)?.value || 'center',
-      cube_value:   parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`)?.value || '1'),
-      my_score:     parseInt(document.getElementById('ms-'+jobId)?.value)||0,
-      opp_score:    parseInt(document.getElementById('os-'+jobId)?.value)||0,
-      match_length: parseInt(document.getElementById('ml-'+jobId)?.value)||0,
-      dice, is_crawford: document.getElementById('cr-'+jobId)?.checked || false,
-    };
-  }
-
   try {
-    // 1. Create a blank manual job.
+    // Load job data from server
+    const metaResp = await fetch(`/job/${jobId}`);
+    const meta = await metaResp.json();
+    if (!metaResp.ok) { alert(meta.error || 'Could not load job'); return; }
+
+    // Create blank manual job
     const nr = await fetch('/new-manual', {method: 'POST'});
     const nd = await nr.json();
     if (!nr.ok) { alert(nd.error || 'Could not create copy'); return; }
     const newId = nd.job_id;
 
-    // 2. Save the current position + form into the new job.
-    const srcName  = (document.getElementById('name-' +jobId)?.value || '').trim();
-    const srcNotes = (document.getElementById('notes-'+jobId)?.value || '').trim();
-    const payload = Object.assign({}, result, {
-      name: srcName ? srcName + ' (copy)' : '',
-      notes: srcNotes,
-      form: form || {},
-      xgid:     (document.getElementById('xgid-'+jobId)?.textContent  || '').trim(),
-      gnubg_id: (document.getElementById('gnubg-'+jobId)?.textContent || '').trim(),
+    // Save position + form + name + notes
+    const payload = Object.assign({}, meta.result, {
+      name: meta.name ? meta.name + ' (copy)' : '',
+      notes: meta.notes || '',
+      form: meta.form || {},
     });
     const sr = await fetch(`/job/${newId}/result`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload),
     });
     if (!sr.ok) { const sd = await sr.json().catch(() => ({})); alert(sd.error || 'Save failed'); return; }
-    window.location.reload();
+    window.location = '/edit/' + newId;
   } catch (e) {
     alert('Network error: ' + e.message);
   }
 }
 
 async function rerun(jobId) {
-  setRerunStatus(jobId, '<span class="spinner"></span>Submitting re-run…', 'info');
-  document.getElementById('detail-' + jobId).classList.add('open');
-  if (!boardResults[jobId]) initJob(jobId);
-
+  const statusEl = document.getElementById('rerun-status-' + jobId);
+  statusEl.innerHTML = '<div class="alert info"><span class="spinner"></span>Submitting re-run…</div>';
   try {
     const imgResp = await fetch(`/job/${jobId}/image`);
-    if (!imgResp.ok) { setRerunStatus(jobId, 'Could not load saved image', 'error'); return; }
+    if (!imgResp.ok) { statusEl.innerHTML = '<div class="alert error">Could not load saved image</div>'; return; }
     const blob = await imgResp.blob();
 
     const metaResp = await fetch(`/job/${jobId}`);
@@ -665,181 +184,29 @@ async function rerun(jobId) {
 
     const resp = await fetch('/analyze-image', {method: 'POST', body: fd});
     const data = await resp.json();
-    if (!resp.ok) { setRerunStatus(jobId, data.error || 'Failed', 'error'); return; }
+    if (!resp.ok) { statusEl.innerHTML = `<div class="alert error">${data.error || 'Failed'}</div>`; return; }
 
-    setRerunStatus(jobId, '<span class="spinner"></span>Re-running…', 'info');
+    statusEl.innerHTML = '<div class="alert info"><span class="spinner"></span>Re-running…</div>';
     pollRerun(jobId, data.job_id);
   } catch (e) {
-    setRerunStatus(jobId, 'Error: ' + e.message, 'error');
-  }
-}
-
-function formPayload(jobId, includeAnalysis) {
-  const dice = (document.getElementById('di-'+jobId)?.value || '').trim();
-  return {
-    result: boardResults[jobId],
-    analysis_enabled: includeAnalysis && analysisEnabled,
-    analysis_plies: parseInt(document.getElementById('ply-'+jobId)?.value || analysisPlies),
-    form: {
-      whos_turn:    document.querySelector(`input[name="wt-${jobId}"]:checked`).value,
-      cube_owner:   document.querySelector(`input[name="co-${jobId}"]:checked`).value,
-      cube_value:   parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`).value),
-      my_score:     parseInt(document.getElementById('ms-'+jobId).value)||0,
-      opp_score:    parseInt(document.getElementById('os-'+jobId).value)||0,
-      match_length: parseInt(document.getElementById('ml-'+jobId).value)||0,
-      dice,
-      is_crawford:  document.getElementById('cr-'+jobId).checked,
-    }
-  };
-}
-
-function cubeHtml(action, equities, data) {
-  let h = '';
-  if (data && data.cubeless_equity != null) {
-    const eq = (data.cubeless_equity >= 0 ? '+' : '') + data.cubeless_equity.toFixed(3);
-    h += `<div style="font-size:.78rem;color:#888;margin-bottom:.2rem">${data.cubeless_plies}-ply cubeless equity: <span style="font-family:monospace;color:#c8e6d4">${eq}</span></div>`;
-    if (data.win_probs && data.win_probs.length === 6) {
-      const [w, wg, wbg, l, lg, lbg] = data.win_probs.map(p => (p * 100).toFixed(1));
-      h += `<div style="font-size:.75rem;color:#888;font-family:monospace;margin-bottom:.5rem">` +
-           `W ${w}%  G ${wg}%  BG ${wbg}%&nbsp;&nbsp;/&nbsp;&nbsp;L ${l}%  G ${lg}%  BG ${lbg}%</div>`;
-    }
-  }
-  if (equities && equities.length) {
-    h += `<div style="font-size:.75rem;color:#888;margin-bottom:.2rem">Cubeful equities</div>`;
-    const best = equities[0].equity;
-    for (const e of equities) {
-      const eq = (e.equity >= 0 ? '+' : '') + e.equity.toFixed(3);
-      const err = e.equity - best;
-      const diff = e.rank === 1 ? 'best' : (err >= 0 ? '+' : '') + err.toFixed(3);
-      const color = e.rank === 1 ? '' : moveColor(Math.abs(err));
-      h += `<div class="move-row" style="${color ? 'color:'+color : ''}">` +
-           `<span class="move-rank">${e.rank}.</span>` +
-           `<span class="move-notation">${e.action}</span>` +
-           `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span>` +
-           `<span class="move-equity" style="${color ? 'color:'+color : ';color:#aaa'}">${eq}</span>` +
-           `</div>`;
-    }
-    h += `<div style="margin-top:.5rem"></div>`;
-  }
-  h += `<div class="alert info" style="margin-top:.3rem">Cube: <strong>${action}</strong></div>`;
-  return h;
-}
-
-function persistAndCacheAnalysis(jobId, data) {
-  const dice  = (document.getElementById('di-'+jobId)?.value || '').trim();
-  const plies = parseInt(document.getElementById('ply-'+jobId)?.value || analysisPlies);
-  const a = {
-    dice, plies,
-    moves: data.moves || [],
-    cube_action: data.cube_action || '',
-    cube_equities: data.cube_equities || [],
-    cubeless_equity: data.cubeless_equity ?? null,
-    cubeless_plies: data.cubeless_plies ?? 0,
-    win_probs: data.win_probs || [],
-    analyzed_at: new Date().toISOString(),
-  };
-  fetch(`/job/${jobId}/analysis`, {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(a),
-  }).catch(() => {});
-  _savedAnalysis[jobId] = a;
-  // Clear the old cached display — fresh result is in gout already
-  const cache = document.getElementById('gcache-' + jobId);
-  if (cache) cache.innerHTML = '';
-}
-
-function renderCachedAnalysis(jobId, a) {
-  const el = document.getElementById('gcache-' + jobId);
-  if (!el) return;
-  let meta = '';
-  if (a.dice && a.dice !== '00') meta += `dice ${a.dice}`;
-  if (a.plies) meta += (meta ? ' · ' : '') + `${a.plies}-ply`;
-  if (a.analyzed_at) {
-    const d = new Date(a.analyzed_at);
-    meta += (meta ? ' · ' : '') + d.toLocaleDateString();
-  }
-  let html = meta ? `<div style="font-size:.75rem;color:#555;margin-bottom:.4rem">${meta}</div>` : '';
-  if (a.moves && a.moves.length) {
-    if (a.cube_action) html += cubeHtml(a.cube_action, a.cube_equities || [], a);
-    const bestEq = a.moves[0].equity;
-    for (const m of a.moves) {
-      const medal = m.rank === 1 ? '🥇' : m.rank + '.';
-      const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
-      const err = bestEq - m.equity;
-      const color = moveColor(err);
-      const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-      html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-diff" style="color:${color}">${diff}</span><span class="move-equity" style="color:${color}">${eq}</span></div>`;
-    }
-  } else if (a.cube_action) {
-    html += cubeHtml(a.cube_action, a.cube_equities || [], a);
-  }
-  el.innerHTML = html;
-}
-
-async function runGnubg(jobId) {
-  if (!boardResults[jobId]) return;
-  const btn  = document.getElementById('gbtn-' + jobId);
-  const out  = document.getElementById('gout-' + jobId);
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span>Asking gnubg…';
-  out.innerHTML = '';
-  try {
-    const resp = await fetch('/generate-ids', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(formPayload(jobId, true)),
-    });
-    const data = await resp.json();
-    if (!resp.ok) { out.innerHTML = `<div class="alert error">Error: ${data.error || 'failed'}</div>`; return; }
-    if (data.gnubg_error) {
-      out.innerHTML = `<div class="alert error">gnubg error: ${data.gnubg_error}</div>`;
-    } else if (data.moves && data.moves.length) {
-      let html = '';
-      if (data.cube_action) html += cubeHtml(data.cube_action, data.cube_equities || [], data);
-      const bestEq = data.moves[0].equity;   // rank 1 = best
-      for (const m of data.moves) {
-        const medal = m.rank === 1 ? '🥇' : m.rank + '.';
-        const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
-        const err = bestEq - m.equity;
-        const color = moveColor(err);
-        const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-        html += `<div class="move-row" style="color:${color}">` +
-          `<span class="move-rank">${medal}</span>` +
-          `<span class="move-notation">${m.notation}</span>` +
-          `<span class="move-diff" style="color:${color}">${diff}</span>` +
-          `<span class="move-equity" style="${color ? 'color:'+color : 'color:#aaa'}">${eq}</span>` +
-          `</div>`;
-      }
-      out.innerHTML = html;
-      persistAndCacheAnalysis(jobId, data);
-    } else if (data.cube_action) {
-      out.innerHTML = cubeHtml(data.cube_action, data.cube_equities || [], data);
-      persistAndCacheAnalysis(jobId, data);
-    } else {
-      out.innerHTML = '<div class="alert warn">gnubg returned no analysis — is the position valid?</div>';
-    }
-  } catch (e) {
-    out.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = '🎲 Analyze Position';
+    statusEl.innerHTML = `<div class="alert error">Error: ${e.message}</div>`;
   }
 }
 
 function pollRerun(origJobId, newJobId) {
+  const statusEl = document.getElementById('rerun-status-' + origJobId);
   const timer = setInterval(async () => {
     try {
       const resp = await fetch(`/job/${newJobId}`);
       const job = await resp.json();
       if (job.status === 'done') {
         clearInterval(timer);
-        setRerunStatus(origJobId,
-          `Re-run complete — confidence: ${job.result.confidence}. <a href="/history" style="color:#6a9fff">Reload history</a> to see it.`,
-          'info');
+        window.location = '/edit/' + newJobId;
       } else if (job.status === 'failed') {
         clearInterval(timer);
-        setRerunStatus(origJobId, 'Re-run failed: ' + job.message, 'error');
+        statusEl.innerHTML = `<div class="alert error">Re-run failed: ${job.message}</div>`;
       } else {
-        setRerunStatus(origJobId, `<span class="spinner"></span>${job.message}`, 'info');
+        statusEl.innerHTML = `<div class="alert info"><span class="spinner"></span>${job.message}</div>`;
       }
     } catch (e) { /* network blip */ }
   }, 3000);

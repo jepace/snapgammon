@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snapgammon{% if job.name %} — {{ job.name }}{% endif %}</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #e8e8e8; max-width: 680px; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.8rem; margin: 1rem 0 .25rem; }
+  h2 { font-size: 1.1rem; margin: 1.25rem 0 .5rem; color: #aaa; }
+  .caption { font-size: .85rem; color: #888; margin-bottom: 1rem; }
+  label { display: block; font-size: .85rem; color: #aaa; margin-bottom: .25rem; }
+  input[type=text], input[type=number] { width: 100%; padding: .5rem .7rem; background: #1a1a1a; border: 1px solid #444; border-radius: 5px; color: #e8e8e8; font-size: .9rem; }
+  .row  { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-bottom: .75rem; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .75rem; margin-bottom: .75rem; }
+  .radio-group label { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; color: #e8e8e8; margin-right: 1rem; margin-bottom: .5rem; }
+  .radio-group input[type=radio] { accent-color: #6a9fff; }
+  input[type=checkbox] { accent-color: #6a9fff; margin-right: .4rem; }
+  button { width: 100%; padding: .75rem; background: #1a6ef5; border: none; border-radius: 6px; color: #fff; font-size: 1rem; cursor: pointer; margin-top: .5rem; }
+  button:disabled { background: #333; color: #666; cursor: not-allowed; }
+  button.sec { background: #2a2a2a; border: 1px solid #444; }
+  .alert { padding: .6rem .9rem; border-radius: 5px; margin: .5rem 0; font-size: .9rem; }
+  .alert.info    { background: #1a2e4a; border: 1px solid #2a4a7a; color: #7ab8ff; }
+  .alert.success { background: #0f2e1a; border: 1px solid #1a5a30; color: #4dcc80; }
+  .alert.error   { background: #2e0f0f; border: 1px solid #5a1a1a; color: #ff6b6b; }
+  .alert.warn    { background: #2e2000; border: 1px solid #5a4000; color: #ffcc44; }
+  code { display: block; font-family: monospace; font-size: 1rem; padding: .75rem; background: #1a1a1a; border: 1px solid #333; border-radius: 5px; word-break: break-all; user-select: all; margin: .5rem 0 .75rem; }
+  .move-row { display: flex; align-items: center; gap: .75rem; padding: .4rem 0; border-bottom: 1px solid #222; }
+  .move-rank { width: 1.5rem; text-align: center; }
+  .move-notation { flex: 1; font-weight: 600; }
+  .move-diff { font-family: monospace; font-size: .85rem; min-width: 4rem; text-align: right; opacity: .85; }
+  .move-equity { font-family: monospace; font-size: .9rem; color: #aaa; min-width: 4rem; text-align: right; }
+  .divider { border: none; border-top: 1px solid #2a2a2a; margin: 1.25rem 0; }
+  .id-row { display: flex; align-items: stretch; gap: .5rem; }
+  .id-row code { flex: 1; }
+  .copy-btn { width: auto; padding: .25rem .8rem; margin: 0; font-size: .8rem; white-space: nowrap; flex: 0 0 auto; }
+  .conf-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; }
+  .cube-options { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .75rem; }
+  .cube-options label { display: flex; align-items: center; gap: .3rem; padding: .3rem .6rem; border: 1px solid #444; border-radius: 4px; cursor: pointer; font-size: .9rem; color: #ccc; margin: 0; }
+  .cube-options input[type=radio] { accent-color: #6a9fff; }
+  .cube-options label:has(input:checked) { border-color: #6a9fff; background: #0d1e3a; }
+  .spinner { display: inline-block; width: 1rem; height: 1rem; border: 2px solid #444; border-top-color: #6a9fff; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: .4rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  nav { display: flex; justify-content: flex-start; margin-bottom: .5rem; }
+  nav a { font-size: .85rem; color: #6a9fff; text-decoration: none; }
+  .pos-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+  .pos-grid table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  .pos-grid th { text-align: center; padding: .3rem .4rem; border-bottom: 1px solid #333; color: #888; font-size: .8rem; }
+  .pos-grid td { padding: .15rem .1rem; border-bottom: 1px solid #1a1a1a; text-align: center; }
+  .pos-grid td:first-child { color: #888; font-size: .8rem; width: 2rem; padding-left: .3rem; }
+  .stepper { display: inline-flex; align-items: center; gap: .1rem; }
+  .step-btn { width: 1.7rem; height: 1.7rem; padding: 0; font-size: 1.1rem; line-height: 1; background: #2a2a2a; border: 1px solid #555; border-radius: 4px; color: #e8e8e8; cursor: pointer; flex-shrink: 0; }
+  .step-btn:active { background: #3a3a3a; }
+  .pos-input { width: 1.6rem !important; padding: .2rem 0 !important; font-size: .85rem !important; text-align: center; }
+  .pos-input::-webkit-outer-spin-button, .pos-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .pos-input { -moz-appearance: textfield; }
+  .pip-bar { display: flex; justify-content: space-between; align-items: center; background: #1a1a1a; border: 1px solid #444; border-radius: 5px; padding: .6rem .9rem; margin: .5rem 0; font-size: .95rem; }
+  .pip-val { font-family: monospace; font-weight: 700; font-size: 1.15rem; color: #fff; }
+  .checker-warn { font-size: .75rem; color: #ff9944; margin-left: .5rem; }
+  .checker-ok   { font-size: .75rem; color: #4dcc80; margin-left: .5rem; }
+</style>
+</head>
+<body>
+
+<nav><a href="/history">← Saved</a></nav>
+<h1>🎲 Snapgammon</h1>
+
+<!-- Position (editable) -->
+<div id="section-position" style="display:none">
+  <div class="conf-row">
+    <span id="conf-badge" style="font-size:.95rem;font-weight:600"></span>
+    <span style="font-size:.8rem;color:#555">
+      {% if job.provider == 'manual' %}✏️ manual entry{% else %}{{ job.provider }}/{{ job.model }}{% endif %}
+      {% if job.corrected %} · ✎ corrected{% endif %}
+    </span>
+  </div>
+  <hr class="divider">
+  <h2>Position</h2>
+  <div id="pip-bar" class="pip-bar" style="display:none">
+    <span><span id="p1-color-pip">White</span>: <span class="pip-val" id="p1-pips">0</span> pips</span>
+    <span id="checker-status"></span>
+    <span><span id="p2-color-pip">Black</span>: <span class="pip-val" id="p2-pips">0</span> pips</span>
+  </div>
+  <div id="board-display" style="margin:.5rem 0"></div>
+  <div id="position-grid"></div>
+</div>
+
+<!-- Match details -->
+<div id="section-form" style="display:none">
+  <hr class="divider">
+  <h2>Match details</h2>
+  <div class="row">
+    <div>
+      <label>On roll</label>
+      <div class="radio-group">
+        <label><input type="radio" name="whos_turn" value="me" checked onchange="renderBoard()"> White</label>
+        <label><input type="radio" name="whos_turn" value="opp" onchange="renderBoard()"> Black</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="row3">
+    <div><label>White score</label><input type="number" id="my_score" min="0" max="50" value="0"></div>
+    <div><label>Black score</label><input type="number" id="opp_score" min="0" max="50" value="0"></div>
+    <div><label>Match length (0=money)</label><input type="number" id="match_length" min="0" max="99" value="0"></div>
+  </div>
+
+  <label>Cube</label>
+  <div class="cube-options">
+    {% for v in [1,2,4,8,16,32,64] %}
+    <label><input type="radio" name="cube_value" value="{{ v }}" {% if v == 1 %}checked{% endif %}> {{ v }}</label>
+    {% endfor %}
+  </div>
+
+  <div class="row">
+    <div>
+      <label>Cube owned by</label>
+      <div class="radio-group">
+        <label><input type="radio" name="cube_owner" value="center" checked onchange="onCubeOwnerChange(this)"> Center</label>
+        <label><input type="radio" name="cube_owner" value="me" onchange="onCubeOwnerChange(this)"> White</label>
+        <label><input type="radio" name="cube_owner" value="opp" onchange="onCubeOwnerChange(this)"> Black</label>
+      </div>
+    </div>
+    <div>
+      <label><input type="checkbox" id="is_crawford"> Crawford game</label>
+      {% if not analysis_enabled %}
+      <label style="margin-top:.75rem">Dice</label>
+      <input type="text" id="dice_input" maxlength="2" placeholder="e.g. 31" oninput="onFormChange()">
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- IDs -->
+<div id="section-ids" style="display:none">
+  <hr class="divider">
+  <h2>eXtreme Gammon</h2>
+  <div class="id-row">
+    <code id="xgid-out"></code>
+    <button class="copy-btn" onclick="copyText('xgid-out', this)">Copy</button>
+  </div>
+  <p class="caption">Ctrl+V in XG, or File → Import → Position from Clipboard.</p>
+  <h2>GNU Backgammon</h2>
+  <div class="id-row">
+    <code id="gnubg-out"></code>
+    <button class="copy-btn" onclick="copyText('gnubg-out', this)">Copy</button>
+  </div>
+</div>
+
+<!-- Save / name -->
+<div id="section-save" style="display:none">
+  <hr class="divider">
+  <div style="display:flex;align-items:flex-end;gap:.5rem">
+    <div style="flex:1">
+      <label>Name</label>
+      <input type="text" id="pos-name" maxlength="80" placeholder="e.g. tricky 6-1 bear-off"
+             value="{{ job.name or '' }}">
+    </div>
+    <button onclick="saveCorrections()"
+            style="width:auto;padding:.5rem 1rem;margin:0">💾 Save</button>
+  </div>
+  <div style="margin-top:.5rem">
+    <label>Notes</label>
+    <textarea id="pos-notes" maxlength="1000" rows="2"
+              placeholder="Optional notes about this position…"
+              style="width:100%;padding:.5rem .7rem;background:#1a1a1a;border:1px solid #444;border-radius:5px;color:#e8e8e8;font-size:.85rem;resize:vertical;font-family:inherit">{{ job.notes or '' }}</textarea>
+  </div>
+  <div id="save-status" style="font-size:.85rem;margin-top:.3rem"></div>
+</div>
+
+<!-- gnubg analysis -->
+{% if analysis_enabled %}
+<div id="section-analysis" style="display:none">
+  <hr class="divider">
+  <div style="display:flex;align-items:flex-end;gap:.75rem;margin-bottom:.75rem">
+    <div style="flex:1">
+      <label>Dice</label>
+      <input type="text" id="dice_input" maxlength="2" placeholder="e.g. 31"
+             oninput="onFormChange()" style="margin-bottom:0">
+    </div>
+    <div>
+      <label>Depth</label>
+      <select id="ply-select" style="margin-bottom:0">
+        <option value="2">2-ply (fast)</option>
+        <option value="3">3-ply</option>
+        <option value="4" selected>4-ply (slow)</option>
+      </select>
+    </div>
+    <button id="gnubg-btn" onclick="runGnubgAnalysis()"
+            style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Analyze Position</button>
+  </div>
+  <div id="analysis-content"></div>
+</div>
+{% endif %}
+
+<script src="{{ url_for('static', filename='board.js') }}"></script>
+<script>
+const analysisEnabled = {{ analysis_enabled | tojson }};
+const analysisPlies   = {{ analysis_plies }};
+const currentJobId    = {{ job.job_id | tojson }};
+let boardResult = {{ job.result | tojson }};
+
+// Normalize board
+for (let i = 1; i <= 24; i++) {
+  if (!boardResult.board[String(i)]) boardResult.board[String(i)] = [0, 0];
+}
+if (!boardResult.bar) boardResult.bar = [0, 0];
+if (!boardResult.off) boardResult.off = [0, 0];
+
+document.addEventListener('DOMContentLoaded', () => {
+  showResult(boardResult);
+  applyForm({{ job.form | tojson if job.form else '{}' }});
+  {% if job.analysis %}
+  renderCachedAnalysis({{ job.analysis | tojson }});
+  {% endif %}
+});
+
+function applyForm(f) {
+  if (!f || !Object.keys(f).length) return;
+  const setRadio = (name, val) => {
+    const el = document.querySelector(`input[name="${name}"][value="${val}"]`);
+    if (el) el.checked = true;
+  };
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+  if (f.whos_turn)            setRadio('whos_turn', f.whos_turn);
+  if (f.cube_owner)           setRadio('cube_owner', f.cube_owner);
+  if (f.cube_value != null)   setRadio('cube_value', f.cube_value);
+  if (f.my_score != null)     setVal('my_score', f.my_score);
+  if (f.opp_score != null)    setVal('opp_score', f.opp_score);
+  if (f.match_length != null) setVal('match_length', f.match_length);
+  if (f.dice != null)         setVal('dice_input', f.dice);
+  const cr = document.getElementById('is_crawford');
+  if (cr) cr.checked = !!f.is_crawford;
+  renderBoard();
+  generateIds();
+}
+
+async function copyText(elId, btn) {
+  const el = document.getElementById(elId);
+  const text = el ? el.textContent.trim() : '';
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  if (btn) {
+    const orig = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = orig; }, 1200);
+  }
+}
+
+function moveColor(err) {
+  if (err >= 0.08) return '#e05c5c';
+  if (err >= 0.02) return '#4caf50';
+  return '';
+}
+
+function showResult(result) {
+  const conf = result.confidence || '?';
+  const icon = {high: '🟢', medium: '🟡', low: '🔴'}[conf] || '⚪';
+  document.getElementById('conf-badge').textContent = `${icon} ${conf}`;
+  document.getElementById('p1-color-pip').textContent = 'White';
+  document.getElementById('p2-color-pip').textContent = 'Black';
+
+  // Auto-fill dice from result if model read them (will be overridden by applyForm)
+  if (result.dice && /^\d\d$/.test(result.dice)) {
+    const diceEl = document.getElementById('dice_input');
+    if (diceEl && !diceEl.value) diceEl.value = result.dice;
+  }
+
+  // Auto-select cube from result (will be overridden by applyForm)
+  const cubeOwned = result.cube_owner === 'p1' || result.cube_owner === 'p2';
+  const cubeVal = cubeOwned && result.cube > 1 ? result.cube : 1;
+  const cubeInput = document.querySelector(`input[name=cube_value][value="${cubeVal}"]`);
+  if (cubeInput) cubeInput.checked = true;
+  if (cubeOwned) {
+    const ownerMap = {'p1': 'me', 'p2': 'opp'};
+    const ownerInput = document.querySelector(`input[name=cube_owner][value="${ownerMap[result.cube_owner]}"]`);
+    if (ownerInput) ownerInput.checked = true;
+  }
+
+  renderPositionGrid(result);
+  document.getElementById('section-position').style.display = '';
+  document.getElementById('section-form').style.display = '';
+  document.querySelectorAll(
+    'input[name=whos_turn], input[name=cube_value], ' +
+    'input[name=cube_owner], #my_score, #opp_score, #match_length, #is_crawford'
+  ).forEach(el => el.addEventListener('change', onFormChange));
+  generateIds();
+}
+
+function renderPositionGrid(result) {
+  const p1 = 'White';
+  const p2 = 'Black';
+
+  function row(label, pt, c1, c2) {
+    function stepper(pl, val) {
+      return `<div class="stepper">
+        <button class="step-btn" onclick="adj(this,-1)">−</button>
+        <input type="number" class="pos-input" data-pt="${pt}" data-pl="${pl}" value="${val || ''}" min="0" max="15">
+        <button class="step-btn" onclick="adj(this,1)">+</button>
+      </div>`;
+    }
+    return `<tr><td>${label}</td><td>${stepper(0,c1)}</td><td>${stepper(1,c2)}</td></tr>`;
+  }
+
+  function half(from, to, step, extra) {
+    let h = `<table><tr><th>Pt</th><th>${p1}</th><th>${p2}</th></tr>`;
+    for (let i = from; step > 0 ? i <= to : i >= to; i += step) {
+      const [c1, c2] = result.board[String(i)] || [0, 0];
+      h += row(i, i, c1, c2);
+    }
+    if (extra) h += `<tr><td colspan="3" style="padding:.3rem 0 0;border-bottom:1px solid #333"></td></tr>` + extra;
+    return h + '</table>';
+  }
+
+  const [b1, b2] = result.bar || [0, 0];
+  const [o1, o2] = result.off || [0, 0];
+
+  document.getElementById('position-grid').innerHTML =
+    `<div class="pos-grid">${half(1,12,1,row('Bar','bar',b1,b2))}${half(24,13,-1,row('Off','off',o1,o2))}</div>`;
+  document.getElementById('pip-bar').style.display = '';
+
+  document.querySelectorAll('.pos-input').forEach(el =>
+    el.addEventListener('input', onPositionEdit));
+
+  updatePipCounts();
+  renderBoard();
+}
+
+function renderBoard() {
+  const el = document.getElementById('board-display');
+  if (!el || !boardResult) return;
+  const wt       = document.querySelector('input[name=whos_turn]:checked')?.value || 'me';
+  const crawford = document.getElementById('is_crawford')?.checked;
+  const cv       = parseInt(document.querySelector('input[name=cube_value]:checked')?.value || '1');
+  const co       = crawford || cv === 1 ? 'center' : (document.querySelector('input[name=cube_owner]:checked')?.value || 'center');
+  const dice     = (document.getElementById('dice_input')?.value || '').trim();
+  const myScore  = parseInt(document.getElementById('my_score')?.value) || 0;
+  const oppScore = parseInt(document.getElementById('opp_score')?.value) || 0;
+  const matchLen = parseInt(document.getElementById('match_length')?.value) || 0;
+  el.innerHTML = renderBoardSVG(boardResult, {
+    meIsP1: true,
+    crawford, cubeValue: cv, cubeOwner: co,
+    dice, diceOwner: wt,
+    myScore, oppScore, matchLength: matchLen,
+  });
+}
+
+function adj(btn, delta) {
+  const input = btn.parentElement.querySelector('input');
+  const val = Math.max(0, Math.min(15, (parseInt(input.value) || 0) + delta));
+  input.value = val || '';
+  input.dispatchEvent(new Event('input'));
+}
+
+function onPositionEdit(e) {
+  const pt = e.target.dataset.pt;
+  const pl = parseInt(e.target.dataset.pl);
+  const val = Math.max(0, parseInt(e.target.value) || 0);
+  e.target.value = val || '';
+  if (pt === 'bar') boardResult.bar[pl] = val;
+  else if (pt === 'off') boardResult.off[pl] = val;
+  else boardResult.board[pt][pl] = val;
+  updatePipCounts();
+  renderBoard();
+  generateIds();
+}
+
+function calcPips(result) {
+  let p1 = 0, p2 = 0;
+  for (let i = 1; i <= 24; i++) {
+    const [c1, c2] = result.board[String(i)] || [0, 0];
+    p1 += i * c1;
+    p2 += (25 - i) * c2;
+  }
+  p1 += 25 * (result.bar?.[0] || 0);
+  p2 += 25 * (result.bar?.[1] || 0);
+  return [p1, p2];
+}
+
+function updatePipCounts() {
+  if (!boardResult) return;
+  const [p1, p2] = calcPips(boardResult);
+  document.getElementById('p1-pips').textContent = p1;
+  document.getElementById('p2-pips').textContent = p2;
+
+  let v1 = 0, v2 = 0;
+  for (let i = 1; i <= 24; i++) {
+    const [c1, c2] = boardResult.board[String(i)] || [0, 0];
+    v1 += c1; v2 += c2;
+  }
+  v1 += boardResult.bar?.[0] || 0; v2 += boardResult.bar?.[1] || 0;
+  // off is authoritative — never overwrite it here
+  const off1 = boardResult.off?.[0] || 0;
+  const off2 = boardResult.off?.[1] || 0;
+  const total1 = v1 + off1, total2 = v2 + off2;
+
+  let bothColors = false;
+  for (let i = 1; i <= 24; i++) {
+    const [c1, c2] = boardResult.board[String(i)] || [0, 0];
+    if (c1 > 0 && c2 > 0) { bothColors = true; break; }
+  }
+  const valid = total1 === 15 && total2 === 15 && !bothColors;
+
+  const el = document.getElementById('checker-status');
+  if (bothColors) {
+    el.innerHTML = `<span class="checker-warn">⚠️ a point has both colors</span>`;
+  } else if (valid) {
+    const offTag = (off1 || off2) ? ` · ${off1}/${off2} off` : '';
+    el.innerHTML = `<span class="checker-ok">✓ 15/15${offTag}</span>`;
+  } else {
+    el.innerHTML = `<span class="checker-warn">⚠️ ${total1}/${total2} total (need 15 each)</span>`;
+  }
+
+  const gbtn = document.getElementById('gnubg-btn');
+  if (gbtn) {
+    gbtn.disabled = !valid;
+    gbtn.title = valid ? '' : 'Fix the position (checker counts) before analyzing';
+  }
+}
+
+function onCubeOwnerChange(el) {
+  if (el.value === 'center') {
+    const v1 = document.querySelector('input[name=cube_value][value="1"]');
+    if (v1) v1.checked = true;
+  }
+  onFormChange();
+}
+
+function onFormChange() {
+  if (boardResult) { renderBoard(); generateIds(); }
+}
+
+function formPayload(includeAnalysis = false) {
+  const diceEl = document.getElementById('dice_input');
+  const dice = diceEl ? diceEl.value.trim() : '';
+  return {
+    result: boardResult,
+    analysis_enabled: includeAnalysis && analysisEnabled,
+    analysis_plies: parseInt(document.getElementById('ply-select')?.value || analysisPlies),
+    form: {
+      whos_turn:    document.querySelector('input[name=whos_turn]:checked').value,
+      cube_owner:   document.querySelector('input[name=cube_owner]:checked').value,
+      cube_value:   parseInt(document.querySelector('input[name=cube_value]:checked').value),
+      my_score:     parseInt(document.getElementById('my_score').value)||0,
+      opp_score:    parseInt(document.getElementById('opp_score').value)||0,
+      match_length: parseInt(document.getElementById('match_length').value)||0,
+      dice,
+      is_crawford:  document.getElementById('is_crawford').checked,
+    }
+  };
+}
+
+async function generateIds() {
+  if (!boardResult) return;
+  try {
+    const resp = await fetch('/generate-ids', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(formPayload(false)),
+    });
+    const data = await resp.json();
+    if (!resp.ok) return;
+    document.getElementById('xgid-out').textContent = data.xgid;
+    document.getElementById('gnubg-out').textContent = data.gnubg_id;
+    document.getElementById('section-ids').style.display = '';
+    document.getElementById('section-save').style.display = '';
+    if (analysisEnabled) document.getElementById('section-analysis').style.display = '';
+  } catch (e) { /* ignore */ }
+}
+
+async function saveCorrections() {
+  if (!boardResult) return;
+  const status = document.getElementById('save-status');
+  const name     = (document.getElementById('pos-name')?.value || '').trim();
+  const notes    = (document.getElementById('pos-notes')?.value || '').trim();
+  const xgid     = (document.getElementById('xgid-out')?.textContent || '').trim();
+  const gnubg_id = (document.getElementById('gnubg-out')?.textContent || '').trim();
+  const payload  = Object.assign({}, boardResult,
+    {name, notes, form: formPayload(false).form, xgid, gnubg_id});
+  status.textContent = 'Saving…'; status.style.color = '#888';
+  try {
+    const resp = await fetch(`/job/${currentJobId}/result`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) { status.textContent = data.error || 'Save failed'; status.style.color = '#e05c5c'; return; }
+    status.textContent = '✓ Saved'; status.style.color = '#4dcc80';
+  } catch (e) {
+    status.textContent = 'Network error: ' + e.message; status.style.color = '#e05c5c';
+  }
+}
+
+function cubeHtml(action, equities, data) {
+  let h = '';
+  if (data && data.cubeless_equity != null) {
+    const eq = (data.cubeless_equity >= 0 ? '+' : '') + data.cubeless_equity.toFixed(3);
+    h += `<div style="font-size:.8rem;color:#888;margin-bottom:.2rem">${data.cubeless_plies}-ply cubeless equity: <span style="font-family:monospace;color:#c8e6d4">${eq}</span></div>`;
+    if (data.win_probs && data.win_probs.length === 6) {
+      const [w, wg, wbg, l, lg, lbg] = data.win_probs.map(p => (p * 100).toFixed(1));
+      h += `<div style="font-size:.78rem;color:#888;font-family:monospace;margin-bottom:.5rem">` +
+           `W ${w}%  G ${wg}%  BG ${wbg}%&nbsp;&nbsp;/&nbsp;&nbsp;L ${l}%  G ${lg}%  BG ${lbg}%</div>`;
+    }
+  }
+  if (equities && equities.length) {
+    h += `<div style="font-size:.78rem;color:#888;margin-bottom:.2rem">Cubeful equities</div>`;
+    const best = equities[0].equity;
+    for (const e of equities) {
+      const eq = (e.equity >= 0 ? '+' : '') + e.equity.toFixed(3);
+      const err = e.equity - best;
+      const diff = e.rank === 1 ? 'best' : (err >= 0 ? '+' : '') + err.toFixed(3);
+      const color = e.rank === 1 ? '' : moveColor(Math.abs(err));
+      h += `<div class="move-row" style="${color ? 'color:'+color : ''}">` +
+           `<span class="move-rank">${e.rank}.</span>` +
+           `<span class="move-notation">${e.action}</span>` +
+           `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span>` +
+           `<span class="move-equity" style="${color ? 'color:'+color : ';color:#aaa'}">${eq}</span>` +
+           `</div>`;
+    }
+    h += `<div style="margin-top:.5rem"></div>`;
+  }
+  h += `<div class="alert info" style="margin-top:.3rem">Cube: <strong>${action}</strong></div>`;
+  return h;
+}
+
+function renderCachedAnalysis(a) {
+  const el = document.getElementById('analysis-content');
+  if (!el) return;
+  let meta = '';
+  if (a.dice && a.dice !== '00') meta += `dice ${a.dice}`;
+  if (a.plies) meta += (meta ? ' · ' : '') + `${a.plies}-ply`;
+  if (a.analyzed_at) {
+    const d = new Date(a.analyzed_at);
+    meta += (meta ? ' · ' : '') + d.toLocaleDateString();
+  }
+  let html = meta ? `<div style="font-size:.8rem;color:#888;margin-bottom:.4rem">${meta}</div>` : '';
+  if (a.moves && a.moves.length) {
+    if (a.cube_action) html += cubeHtml(a.cube_action, a.cube_equities || [], a);
+    const bestEq = a.moves[0].equity;
+    for (const m of a.moves) {
+      const medal = m.rank === 1 ? '🥇' : m.rank + '.';
+      const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
+      const err = bestEq - m.equity;
+      const color = moveColor(err);
+      const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
+      html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-diff" style="color:${color}">${diff}</span><span class="move-equity" style="color:${color}">${eq}</span></div>`;
+    }
+  } else if (a.cube_action) {
+    html += cubeHtml(a.cube_action, a.cube_equities || [], a);
+  }
+  el.innerHTML = html;
+  // Pre-fill dice from saved analysis (lower priority than saved form)
+  if (a.dice && a.dice !== '00') {
+    const di = document.getElementById('dice_input');
+    if (di && !di.value) di.value = a.dice;
+  }
+}
+
+function persistAnalysis(data) {
+  if (!currentJobId) return;
+  const dice = (document.getElementById('dice_input')?.value || '').trim();
+  const plies = parseInt(document.getElementById('ply-select')?.value || analysisPlies);
+  fetch(`/job/${currentJobId}/analysis`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      dice, plies,
+      moves: data.moves || [],
+      cube_action: data.cube_action || '',
+      cube_equities: data.cube_equities || [],
+      cubeless_equity: data.cubeless_equity ?? null,
+      cubeless_plies: data.cubeless_plies ?? 0,
+      win_probs: data.win_probs || [],
+      analyzed_at: new Date().toISOString(),
+    }),
+  }).catch(() => {});
+}
+
+async function runGnubgAnalysis() {
+  if (!boardResult) return;
+  const btn = document.getElementById('gnubg-btn');
+  const content = document.getElementById('analysis-content');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Asking gnubg…';
+  content.innerHTML = '';
+  try {
+    const resp = await fetch('/generate-ids', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(formPayload(true)),
+    });
+    const data = await resp.json();
+    if (!resp.ok) { content.innerHTML = `<div class="alert error">Error: ${data.error || 'failed'}</div>`; return; }
+    if (data.gnubg_error) {
+      content.innerHTML = `<div class="alert error">gnubg error: ${data.gnubg_error}</div>`;
+    } else if (data.moves && data.moves.length) {
+      let html = '';
+      if (data.cube_action) html += cubeHtml(data.cube_action, data.cube_equities || [], data);
+      const bestEq = data.moves[0].equity;
+      for (const m of data.moves) {
+        const medal = m.rank === 1 ? '🥇' : m.rank + '.';
+        const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
+        const err = bestEq - m.equity;
+        const color = moveColor(err);
+        const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
+        html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-diff" style="color:${color}">${diff}</span><span class="move-equity" style="color:${color}">${eq}</span></div>`;
+      }
+      content.innerHTML = html;
+      persistAnalysis(data);
+    } else if (data.cube_action) {
+      content.innerHTML = cubeHtml(data.cube_action, data.cube_equities || [], data);
+      persistAnalysis(data);
+    } else {
+      content.innerHTML = '<div class="alert warn">gnubg returned no analysis — is the position valid?</div>';
+    }
+  } catch (e) {
+    content.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🎲 Analyze Position';
+  }
+}
+</script>
+</body>
+</html>

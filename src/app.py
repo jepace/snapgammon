@@ -20,7 +20,7 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Flask, render_template, request, jsonify, send_file, abort
+from flask import Flask, render_template, request, jsonify, send_file, abort, redirect
 
 import config as cfg
 from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes, CV2_AVAILABLE
@@ -389,6 +389,26 @@ def index():
         model=model,
         key_error=key_error,
         cv2_available=CV2_AVAILABLE,
+        analysis_enabled=analysis_cfg.get("enabled", False),
+        analysis_plies=int(analysis_cfg.get("plies", 4)),
+    )
+
+
+@app.route("/edit/<job_id>")
+def edit_position(job_id):
+    if not _is_valid_job_id(job_id):
+        return redirect("/")
+    meta_path = _job_dir(job_id) / "meta.json"
+    if not meta_path.exists():
+        return redirect("/")
+    try:
+        meta = json.loads(meta_path.read_text())
+    except (json.JSONDecodeError, OSError):
+        return redirect("/")
+    if meta.get("status") != "done" or not meta.get("result"):
+        return redirect("/")
+    analysis_cfg = app_cfg.get("analysis", {})
+    return render_template("edit.html", job=meta,
         analysis_enabled=analysis_cfg.get("enabled", False),
         analysis_plies=int(analysis_cfg.get("plies", 4)),
     )
