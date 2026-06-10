@@ -25,9 +25,7 @@
   .tab.active { color: #e8e8e8; border-color: #6a9fff; }
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
-  #camera-preview { width: 100%; border-radius: 6px; display: none; margin-top: .5rem; }
-  #snap-btn { display: none; margin-top: .5rem; }
-  .alert { padding: .6rem .9rem; border-radius: 5px; margin: .5rem 0; font-size: .9rem; }
+.alert { padding: .6rem .9rem; border-radius: 5px; margin: .5rem 0; font-size: .9rem; }
   .alert.info    { background: #1a2e4a; border: 1px solid #2a4a7a; color: #7ab8ff; }
   .alert.success { background: #0f2e1a; border: 1px solid #1a5a30; color: #4dcc80; }
   .alert.error   { background: #2e0f0f; border: 1px solid #5a1a1a; color: #ff6b6b; }
@@ -90,19 +88,12 @@
 {% endif %}
 
 <div class="tabs">
-  <div class="tab active" onclick="switchTab('upload')">📁 Upload</div>
-  <div class="tab" onclick="switchTab('camera')">📷 Camera</div>
+  <div class="tab active" onclick="switchTab('photo')">📷 Photo</div>
   <div class="tab" onclick="switchTab('manual'); startManual()">✏️ Manual</div>
   <a class="tab" href="/history" style="text-decoration:none">📋 Saved</a>
 </div>
-<div id="tab-upload" class="tab-panel active">
+<div id="tab-photo" class="tab-panel active">
   <input type="file" id="file-input" accept="image/*" onchange="onFileSelected(this)">
-</div>
-<div id="tab-camera" class="tab-panel">
-  <button onclick="startCamera()" style="width:auto;padding:.5rem 1rem">Start camera</button>
-  <video id="camera-preview" autoplay playsinline></video>
-  <button id="snap-btn" onclick="snapPhoto()">📸 Snap</button>
-  <canvas id="snap-canvas" style="display:none"></canvas>
 </div>
 <div id="tab-manual" class="tab-panel"></div>
 
@@ -294,7 +285,7 @@ function moveColor(err) {
 }
 
 function switchTab(name) {
-  const names = ['upload', 'camera', 'manual'];
+  const names = ['photo', 'manual'];
   document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', names[i] === name));
   document.querySelectorAll('.tab-panel').forEach((p, i) => p.classList.toggle('active', names[i] === name));
 }
@@ -328,24 +319,6 @@ function onFileSelected(input) {
   setMsg('');
 }
 
-async function startCamera() {
-  const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}});
-  const vid = document.getElementById('camera-preview');
-  vid.srcObject = stream; vid.style.display = 'block';
-  document.getElementById('snap-btn').style.display = 'block';
-}
-function snapPhoto() {
-  const vid = document.getElementById('camera-preview');
-  const canvas = document.getElementById('snap-canvas');
-  canvas.width = vid.videoWidth; canvas.height = vid.videoHeight;
-  canvas.getContext('2d').drawImage(vid, 0, 0);
-  canvas.toBlob(blob => {
-    imageFile = blob;
-    document.getElementById('preview-img').src = URL.createObjectURL(blob);
-    document.getElementById('preview-details').style.display = '';
-    document.getElementById('read-btn').disabled = false;
-  }, 'image/jpeg', 0.92);
-}
 
 function setMsg(html, cls = '') {
   document.getElementById('msg-image').innerHTML =
