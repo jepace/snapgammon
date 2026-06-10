@@ -117,21 +117,14 @@
          {% if job.form %}data-form="{{ job.form | tojson | forceescape }}"{% endif %}>
       {% if job.result %}
 
-      <h2>IDs</h2>
-      <div id="ids-{{ job.job_id }}">
-        <div style="font-size:.75rem;color:#888;margin-bottom:.2rem">eXtreme Gammon</div>
-        <div style="display:flex;gap:.5rem;align-items:stretch">
-          <code id="xgid-{{ job.job_id }}" style="flex:1"></code>
-          <button class="sec" style="width:auto;padding:.25rem .8rem;font-size:.8rem;white-space:nowrap"
-                  onclick="copyText('xgid-{{ job.job_id }}', this)">Copy</button>
-        </div>
-        <div style="font-size:.75rem;color:#888;margin:.2rem 0">GNU Backgammon</div>
-        <div style="display:flex;gap:.5rem;align-items:stretch">
-          <code id="gnubg-{{ job.job_id }}" style="flex:1"></code>
-          <button class="sec" style="width:auto;padding:.25rem .8rem;font-size:.8rem;white-space:nowrap"
-                  onclick="copyText('gnubg-{{ job.job_id }}', this)">Copy</button>
-        </div>
+      <h2>Detected position <span style="font-size:.75rem;color:#666;font-weight:normal">— edit to correct</span></h2>
+      <div id="pip-bar-{{ job.job_id }}" class="pip-bar">
+        <span><span id="p1lbl-{{ job.job_id }}">Me</span>: <span class="pip-val" id="p1pip-{{ job.job_id }}">—</span> pips</span>
+        <span id="ckstat-{{ job.job_id }}"></span>
+        <span><span id="p2lbl-{{ job.job_id }}">Opp</span>: <span class="pip-val" id="p2pip-{{ job.job_id }}">—</span> pips</span>
       </div>
+      <div id="board-{{ job.job_id }}" style="margin:.5rem 0"></div>
+      <div id="pgrid-{{ job.job_id }}"></div>
 
       <h2>Match details</h2>
       <div class="row" style="margin-bottom:.5rem">
@@ -180,14 +173,21 @@
                       onchange="onFormChange('{{ job.job_id }}')"> Crawford</label>
       </div>
 
-      <h2>Detected position <span style="font-size:.75rem;color:#666;font-weight:normal">— edit to correct</span></h2>
-      <div id="pip-bar-{{ job.job_id }}" class="pip-bar">
-        <span><span id="p1lbl-{{ job.job_id }}">Me</span>: <span class="pip-val" id="p1pip-{{ job.job_id }}">—</span> pips</span>
-        <span id="ckstat-{{ job.job_id }}"></span>
-        <span><span id="p2lbl-{{ job.job_id }}">Opp</span>: <span class="pip-val" id="p2pip-{{ job.job_id }}">—</span> pips</span>
+      <h2>IDs</h2>
+      <div id="ids-{{ job.job_id }}">
+        <div style="font-size:.75rem;color:#888;margin-bottom:.2rem">eXtreme Gammon</div>
+        <div style="display:flex;gap:.5rem;align-items:stretch">
+          <code id="xgid-{{ job.job_id }}" style="flex:1"></code>
+          <button class="sec" style="width:auto;padding:.25rem .8rem;font-size:.8rem;white-space:nowrap"
+                  onclick="copyText('xgid-{{ job.job_id }}', this)">Copy</button>
+        </div>
+        <div style="font-size:.75rem;color:#888;margin:.2rem 0">GNU Backgammon</div>
+        <div style="display:flex;gap:.5rem;align-items:stretch">
+          <code id="gnubg-{{ job.job_id }}" style="flex:1"></code>
+          <button class="sec" style="width:auto;padding:.25rem .8rem;font-size:.8rem;white-space:nowrap"
+                  onclick="copyText('gnubg-{{ job.job_id }}', this)">Copy</button>
+        </div>
       </div>
-      <div id="board-{{ job.job_id }}" style="margin:.5rem 0"></div>
-      <div id="pgrid-{{ job.job_id }}"></div>
 
       <div style="margin-top:.75rem;display:flex;align-items:flex-end;gap:.5rem">
         <div style="flex:1">
