@@ -688,6 +688,25 @@ function cubeHtml(action, equities, data) {
   return h;
 }
 
+function persistAnalysis(data) {
+  if (!currentJobId) return;
+  const dice = (document.getElementById('dice_input')?.value || '').trim();
+  const plies = parseInt(document.getElementById('ply-select')?.value || analysisPlies);
+  fetch(`/job/${currentJobId}/analysis`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      dice, plies,
+      moves: data.moves || [],
+      cube_action: data.cube_action || '',
+      cube_equities: data.cube_equities || [],
+      cubeless_equity: data.cubeless_equity ?? null,
+      cubeless_plies: data.cubeless_plies ?? 0,
+      win_probs: data.win_probs || [],
+      analyzed_at: new Date().toISOString(),
+    }),
+  }).catch(() => {});
+}
+
 async function runGnubgAnalysis() {
   if (!boardResult) return;
   const btn = document.getElementById('gnubg-btn');
@@ -717,8 +736,10 @@ async function runGnubgAnalysis() {
         html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-diff" style="color:${color}">${diff}</span><span class="move-equity" style="color:${color}">${eq}</span></div>`;
       }
       content.innerHTML = html;
+      persistAnalysis(data);
     } else if (data.cube_action) {
       content.innerHTML = cubeHtml(data.cube_action, data.cube_equities || [], data);
+      persistAnalysis(data);
     } else {
       content.innerHTML = '<div class="alert warn">gnubg returned no analysis — is the position valid?</div>';
     }

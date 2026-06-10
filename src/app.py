@@ -559,6 +559,47 @@ def job_save_result(job_id):
     return jsonify(ok=True)
 
 
+@app.route("/job/<job_id>/analysis", methods=["POST"])
+def job_save_analysis(job_id):
+    """Persist gnubg analysis results to the job's meta.json."""
+    if not _is_valid_job_id(job_id):
+        return jsonify(error="Invalid job id"), 400
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Invalid data"), 400
+
+    allowed = ("dice", "plies", "moves", "cube_action", "cube_equities",
+               "cubeless_equity", "cubeless_plies", "win_probs", "analyzed_at")
+    analysis = {k: data[k] for k in allowed if k in data}
+
+    meta_path = _job_dir(job_id) / "meta.json"
+    if not meta_path.exists():
+        return jsonify(error="Job not found"), 404
+
+    with _meta_lock:
+        try:
+            meta = json.loads(meta_path.read_text())
+        except (json.JSONDecodeError, OSError):
+            return jsonify(error="Job metadata is unavailable"), 500
+
+        meta["analysis"] = analysis
+        try:
+            tmp = meta_path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(meta, indent=2))
+            tmp.replace(meta_path)
+        except OSError as exc:
+            log.warning("Failed to save analysis for %s: %s", job_id[:8], exc)
+            return jsonify(error="Could not save analysis"), 500
+
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if job is not None:
+            job["analysis"] = analysis
+
+    return jsonify(ok=True)
+
+
 @app.route("/job/<job_id>", methods=["DELETE"])
 def job_delete(job_id):
     if not _is_valid_job_id(job_id):

@@ -113,7 +113,8 @@
 
     <div class="detail" id="detail-{{ job.job_id }}"
          {% if job.result %}data-result="{{ job.result | tojson | forceescape }}"{% endif %}
-         {% if job.form %}data-form="{{ job.form | tojson | forceescape }}"{% endif %}>
+         {% if job.form %}data-form="{{ job.form | tojson | forceescape }}"{% endif %}
+         {% if job.analysis %}data-analysis="{{ job.analysis | tojson | forceescape }}"{% endif %}>
       {% if job.result %}
       <div style="font-size:.8rem;color:#666;margin-bottom:.5rem">
         {% set conf = job.result.confidence if job.result else '' %}
@@ -212,7 +213,8 @@
       <div id="save-status-{{ job.job_id }}" style="font-size:.8rem;margin-top:.3rem"></div>
 
       {% if analysis_enabled %}
-      <div style="margin-top:.75rem;display:flex;align-items:flex-end;gap:.5rem">
+      <div id="gcache-{{ job.job_id }}" style="margin-top:.75rem"></div>
+      <div style="display:flex;align-items:flex-end;gap:.5rem;margin-top:.5rem">
         <div>
           <label style="font-size:.8rem">Depth</label>
           <select id="ply-{{ job.job_id }}" style="margin-bottom:0;font-size:.85rem">
@@ -311,12 +313,15 @@ function initJob(jobId) {
     result.off[1] = Math.max(0, 15 - iv2);
   }
   boardResults[jobId] = result;
-  // Restore saved match settings (dice, cube, perspective, scores…) if present.
   if (d.dataset.form) {
     try { applyForm(jobId, JSON.parse(d.dataset.form)); } catch (e) {}
   }
   renderPositionGrid(jobId);
   generateIds(jobId);
+  // Render any previously saved analysis
+  if (d.dataset.analysis) {
+    try { renderCachedAnalysis(jobId, JSON.parse(d.dataset.analysis)); } catch (e) {}
+  }
 }
 
 function applyForm(jobId, f) {
@@ -710,6 +715,59 @@ function cubeHtml(action, equities, data) {
   return h;
 }
 
+function persistAndCacheAnalysis(jobId, data) {
+  const dice  = (document.getElementById('di-'+jobId)?.value || '').trim();
+  const plies = parseInt(document.getElementById('ply-'+jobId)?.value || analysisPlies);
+  const a = {
+    dice, plies,
+    moves: data.moves || [],
+    cube_action: data.cube_action || '',
+    cube_equities: data.cube_equities || [],
+    cubeless_equity: data.cubeless_equity ?? null,
+    cubeless_plies: data.cubeless_plies ?? 0,
+    win_probs: data.win_probs || [],
+    analyzed_at: new Date().toISOString(),
+  };
+  fetch(`/job/${jobId}/analysis`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(a),
+  }).catch(() => {});
+  // Update the in-memory data-analysis so re-expands show the fresh result
+  const d = document.getElementById('detail-' + jobId);
+  if (d) d.dataset.analysis = JSON.stringify(a);
+  // Clear the old cached display — fresh result is in gout already
+  const cache = document.getElementById('gcache-' + jobId);
+  if (cache) cache.innerHTML = '';
+}
+
+function renderCachedAnalysis(jobId, a) {
+  const el = document.getElementById('gcache-' + jobId);
+  if (!el) return;
+  let meta = '';
+  if (a.dice && a.dice !== '00') meta += `dice ${a.dice}`;
+  if (a.plies) meta += (meta ? ' · ' : '') + `${a.plies}-ply`;
+  if (a.analyzed_at) {
+    const d = new Date(a.analyzed_at);
+    meta += (meta ? ' · ' : '') + d.toLocaleDateString();
+  }
+  let html = meta ? `<div style="font-size:.75rem;color:#555;margin-bottom:.4rem">${meta}</div>` : '';
+  if (a.moves && a.moves.length) {
+    if (a.cube_action) html += cubeHtml(a.cube_action, a.cube_equities || [], a);
+    const bestEq = a.moves[0].equity;
+    for (const m of a.moves) {
+      const medal = m.rank === 1 ? '🥇' : m.rank + '.';
+      const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
+      const err = bestEq - m.equity;
+      const color = moveColor(err);
+      const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
+      html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-diff" style="color:${color}">${diff}</span><span class="move-equity" style="color:${color}">${eq}</span></div>`;
+    }
+  } else if (a.cube_action) {
+    html += cubeHtml(a.cube_action, a.cube_equities || [], a);
+  }
+  el.innerHTML = html;
+}
+
 async function runGnubg(jobId) {
   if (!boardResults[jobId]) return;
   const btn  = document.getElementById('gbtn-' + jobId);
@@ -744,8 +802,10 @@ async function runGnubg(jobId) {
           `</div>`;
       }
       out.innerHTML = html;
+      persistAndCacheAnalysis(jobId, data);
     } else if (data.cube_action) {
       out.innerHTML = cubeHtml(data.cube_action, data.cube_equities || [], data);
+      persistAndCacheAnalysis(jobId, data);
     } else {
       out.innerHTML = '<div class="alert warn">gnubg returned no analysis — is the position valid?</div>';
     }
