@@ -394,10 +394,14 @@ function renderBoard(jobId) {
   const cv       = parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`)?.value || '1');
   const co       = crawford || cv === 1 ? 'center' : (document.querySelector(`input[name="co-${jobId}"]:checked`)?.value || 'center');
   const dice     = (document.getElementById('di-' + jobId)?.value || '').trim();
+  const myScore  = parseInt(document.getElementById('ms-' + jobId)?.value) || 0;
+  const oppScore = parseInt(document.getElementById('os-' + jobId)?.value) || 0;
+  const matchLen = parseInt(document.getElementById('ml-' + jobId)?.value) || 0;
   el.innerHTML = renderBoardSVG(r, {
     p1Color: r.player1_color, p2Color: r.player2_color, meIsP1: true,
     cubeValue: crawford ? null : cv, cubeOwner: co,
     dice, diceOwner: wt,
+    myScore, oppScore, matchLength: matchLen,
   });
 }
 

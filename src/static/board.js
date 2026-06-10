@@ -21,6 +21,11 @@ function renderBoardSVG(result, opts) {
   const cubeOwner    = opts.cubeOwner  || 'center'; // 'center' | 'me' | 'opp'
   const diceStr      = opts.dice       || '';       // e.g. "61"
   const diceOwner    = opts.diceOwner  || 'me';     // 'me' | 'opp'
+  // Score opts
+  const myScore      = opts.myScore    != null ? opts.myScore  : null;
+  const oppScore     = opts.oppScore   != null ? opts.oppScore : null;
+  const matchLength  = opts.matchLength != null ? opts.matchLength : null;
+  const showScore    = myScore !== null || oppScore !== null;
 
   // Fills for the two players. Use the detected colour name if the browser
   // recognises it; otherwise fall back to a clear light/dark pair.
@@ -34,8 +39,9 @@ function renderBoardSVG(result, opts) {
   const P2 = { fill: fill(opts.p2Color, '#2b2b2b'), stroke: '#888' };
 
   const PW = 36, PH = 150, BAR = 34, M = 18, CG = 46;
-  const SIDE = 32;  // side margin for cube / dice
-  const W = 12 * PW + BAR + M * 2 + SIDE * 2;
+  const SIDE = 32;       // left margin (cube)
+  const RSIDE = showScore ? 52 : 32;  // right margin (dice + optional scores)
+  const W = 12 * PW + BAR + M * 2 + SIDE + RSIDE;
   const H = PH * 2 + CG + M * 2;
 
   // x of the left edge of a point given its column 0..11 (bar sits between 5 and 6)
@@ -119,15 +125,18 @@ function renderBoardSVG(result, opts) {
          + `font-weight="700" font-family="sans-serif" fill="#222">${cubeValue}</text>`;
   }
 
-  // ── Dice (right margin) ──────────────────────────────────────────────────
+  // ── Dice (on-board, center gutter of the relevant half) ──────────────────
   if (diceStr && /^\d\d$/.test(diceStr)) {
     const d1 = parseInt(diceStr[0]), d2 = parseInt(diceStr[1]);
-    const DS = 20, pip = 3, gap = 6;
-    const rx = W - SIDE / 2;
-    // diceOwner 'me' = bottom half, 'opp' = top half
-    const diceTop = diceOwner === 'opp';
-    const centerY = diceTop ? H / 4 : H * 3 / 4;
-    const y1 = centerY - DS / 2 - gap / 2, y2 = centerY + gap / 2;
+    const DS = 22, pip = 3, gap = 6;
+    // "me" = on roll = right half (points 1-6, cols 6-11); "opp" = left half (cols 0-5)
+    const diceRight = diceOwner === 'me';
+    const halfLeft  = diceRight ? (colX(6))          : colX(0);
+    const halfRight = diceRight ? (colX(11) + PW)    : (colX(5) + PW);
+    const midX      = (halfLeft + halfRight) / 2;
+    const gapCY     = M + PH + CG / 2;   // vertical center of the center gap
+    const x1 = midX - DS - gap / 2, x2 = midX + gap / 2;
+    const dy = gapCY - DS / 2;
 
     function die(x, y, val) {
       const dots = {
@@ -136,14 +145,30 @@ function renderBoardSVG(result, opts) {
         6: [[-1,-1],[1,-1],[-1,0],[1,0],[-1,1],[1,1]]
       };
       let s = `<rect x="${x}" y="${y}" width="${DS}" height="${DS}" rx="3" fill="#f5f0e0" stroke="#999" stroke-width="1.2"/>`;
-      for (const [dx, dy] of (dots[val] || [])) {
-        s += `<circle cx="${x + DS/2 + dx*(DS/2-pip-1)}" cy="${y + DS/2 + dy*(DS/2-pip-1)}" r="${pip}" fill="#222"/>`;
+      for (const [ddx, ddy] of (dots[val] || [])) {
+        s += `<circle cx="${x + DS/2 + ddx*(DS/2-pip-1)}" cy="${y + DS/2 + ddy*(DS/2-pip-1)}" r="${pip}" fill="#222"/>`;
       }
       return s;
     }
 
-    svg += die(rx - DS / 2, y1, d1);
-    svg += die(rx - DS / 2, y2, d2);
+    svg += die(x1, dy, d1);
+    svg += die(x2, dy, d2);
+  }
+
+  // ── Scores (right margin) ─────────────────────────────────────────────────
+  if (showScore) {
+    const sx = W - RSIDE / 2;
+    const matchTxt = matchLength > 0 ? `/${matchLength}` : (matchLength === 0 ? '/∞' : '');
+    // Opponent score — top quarter
+    if (oppScore !== null) {
+      svg += `<text x="${sx}" y="${H/4 - 14}" text-anchor="middle" font-size="9" fill="#7fae9c" font-family="sans-serif">OPP</text>`;
+      svg += `<text x="${sx}" y="${H/4 + 2}"  text-anchor="middle" font-size="16" font-weight="700" fill="#c8e6d4" font-family="sans-serif">${oppScore}${matchTxt}</text>`;
+    }
+    // My score — bottom quarter
+    if (myScore !== null) {
+      svg += `<text x="${sx}" y="${H*3/4 - 10}" text-anchor="middle" font-size="9" fill="#7fae9c" font-family="sans-serif">ME</text>`;
+      svg += `<text x="${sx}" y="${H*3/4 + 6}"  text-anchor="middle" font-size="16" font-weight="700" fill="#c8e6d4" font-family="sans-serif">${myScore}${matchTxt}</text>`;
+    }
   }
 
   svg += `</svg>`;
