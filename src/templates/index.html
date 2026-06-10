@@ -54,13 +54,16 @@
 
 <div class="tabs">
   <div class="tab active" onclick="switchTab('photo')">📷 Photo</div>
-  <div class="tab" onclick="switchTab('manual'); startManual()">✏️ Manual</div>
+  <div class="tab" onclick="switchTab('manual')">✏️ Manual</div>
   <a class="tab" href="/history" style="text-decoration:none">📋 Saved</a>
 </div>
 <div id="tab-photo" class="tab-panel active">
   <input type="file" id="file-input" accept="image/*" onchange="onFileSelected(this)">
 </div>
-<div id="tab-manual" class="tab-panel"></div>
+<div id="tab-manual" class="tab-panel">
+  <button onclick="startManual()" style="margin-top:.75rem">✏️ New blank position</button>
+  <div id="msg-manual"></div>
+</div>
 
 <div style="margin-top:.75rem">
   <label>My home board (points 1-6) is in the…</label>
@@ -105,17 +108,15 @@ function switchTab(name) {
 }
 
 async function startManual() {
-  // Hide photo-only controls
-  document.getElementById('photo-extras').style.display = 'none';
-  document.getElementById('read-btn').style.display = 'none';
-  setMsg('<span class="spinner"></span>Creating position…', 'info');
+  const msgEl = document.getElementById('msg-manual');
+  msgEl.innerHTML = '<div class="alert info"><span class="spinner"></span>Creating position…</div>';
   try {
     const resp = await fetch('/new-manual', {method: 'POST'});
     const data = await resp.json();
-    if (!resp.ok) { setMsg(data.error || 'Failed to create position', 'error'); return; }
+    if (!resp.ok) { msgEl.innerHTML = `<div class="alert error">${data.error || 'Failed to create position'}</div>`; return; }
     window.location = '/edit/' + data.job_id;
   } catch (e) {
-    setMsg('Network error: ' + e.message, 'error');
+    msgEl.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
   }
 }
 
