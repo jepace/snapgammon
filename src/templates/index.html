@@ -475,7 +475,7 @@ function renderBoard() {
   const matchLen = parseInt(document.getElementById('match_length')?.value) || 0;
   el.innerHTML = renderBoardSVG(boardResult, {
     p1Color: boardResult.player1_color, p2Color: boardResult.player2_color, meIsP1: true,
-    cubeValue: crawford ? null : cv, cubeOwner: co,
+    crawford, cubeValue: cv, cubeOwner: co,
     dice, diceOwner: wt,
     myScore, oppScore, matchLength: matchLen,
   });

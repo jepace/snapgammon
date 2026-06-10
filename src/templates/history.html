@@ -399,7 +399,7 @@ function renderBoard(jobId) {
   const matchLen = parseInt(document.getElementById('ml-' + jobId)?.value) || 0;
   el.innerHTML = renderBoardSVG(r, {
     p1Color: r.player1_color, p2Color: r.player2_color, meIsP1: true,
-    cubeValue: crawford ? null : cv, cubeOwner: co,
+    crawford, cubeValue: cv, cubeOwner: co,
     dice, diceOwner: wt,
     myScore, oppScore, matchLength: matchLen,
   });

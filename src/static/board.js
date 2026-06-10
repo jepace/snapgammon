@@ -17,8 +17,9 @@ function renderBoardSVG(result, opts) {
   const off = result.off || [0, 0];
 
   // Cube / dice opts
-  const cubeValue    = opts.cubeValue  || 1;
-  const cubeOwner    = opts.cubeOwner  || 'center'; // 'center' | 'me' | 'opp'
+  const isCrawford   = !!opts.crawford;
+  const cubeValue    = isCrawford ? 1 : (opts.cubeValue || 1);
+  const cubeOwner    = isCrawford ? 'center' : (opts.cubeOwner || 'center');
   const diceStr      = opts.dice       || '';       // e.g. "61"
   const diceOwner    = opts.diceOwner  || 'me';     // 'me' | 'opp'
   // Score opts
@@ -111,18 +112,19 @@ function renderBoardSVG(result, opts) {
   svg += checkers(barX, bar[1] || 0, 2, true);
 
   // ── Cube (left margin) ───────────────────────────────────────────────────
-  if (cubeValue >= 1) {
-    const CS = 22;  // cube square size
+  {
+    const CS = 22;
     const cx = SIDE / 2;
-    // cubeOwner 'me' = bottom half (P1), 'opp' = top half (P2), 'center' = mid
     let cy;
-    if (cubeOwner === 'me')  cy = H * 3 / 4;
-    else if (cubeOwner === 'opp') cy = H / 4;
-    else cy = H / 2;
+    if (cubeOwner === 'me')        cy = H * 3 / 4;
+    else if (cubeOwner === 'opp')  cy = H / 4;
+    else                           cy = H / 2;
+    const cubeLabel = isCrawford ? 'C' : String(cubeValue);
+    const cubeFontSize = isCrawford ? 14 : 13;
     svg += `<rect x="${cx - CS/2}" y="${cy - CS/2}" width="${CS}" height="${CS}" rx="4" `
          + `fill="#f5f0e0" stroke="#999" stroke-width="1.5"/>`;
-    svg += `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="13" `
-         + `font-weight="700" font-family="sans-serif" fill="#222">${cubeValue}</text>`;
+    svg += `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="${cubeFontSize}" `
+         + `font-weight="700" font-family="sans-serif" fill="#222">${cubeLabel}</text>`;
   }
 
   // ── Dice (on-board, center gutter of the relevant half) ──────────────────
