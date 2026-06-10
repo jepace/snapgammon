@@ -117,7 +117,7 @@
          {% if job.form %}data-form="{{ job.form | tojson | forceescape }}"{% endif %}>
       {% if job.result %}
 
-      <h2>Detected position <span style="font-size:.75rem;color:#666;font-weight:normal">— edit to correct</span></h2>
+      <h2>Position</h2>
       <div id="pip-bar-{{ job.job_id }}" class="pip-bar">
         <span><span id="p1lbl-{{ job.job_id }}">Me</span>: <span class="pip-val" id="p1pip-{{ job.job_id }}">—</span> pips</span>
         <span id="ckstat-{{ job.job_id }}"></span>
@@ -132,7 +132,7 @@
           <label>On roll</label>
           <div class="radio-group">
             <label><input type="radio" name="wt-{{ job.job_id }}" value="me" checked
-                          onchange="onFormChange('{{ job.job_id }}')"> Me (white)</label><br>
+                          onchange="onFormChange('{{ job.job_id }}')"> Me (white)</label>
             <label><input type="radio" name="wt-{{ job.job_id }}" value="opp"
                           onchange="onFormChange('{{ job.job_id }}')"> Opponent</label>
           </div>
@@ -191,12 +191,12 @@
 
       <div style="margin-top:.75rem;display:flex;align-items:flex-end;gap:.5rem">
         <div style="flex:1">
-          <label style="font-size:.8rem">Name (optional)</label>
+          <label style="font-size:.8rem">Name</label>
           <input type="text" id="name-{{ job.job_id }}" maxlength="80"
                  value="{{ job.name or '' }}" placeholder="e.g. tricky 6-1 bear-off">
         </div>
         <button class="sec" onclick="saveCorrections('{{ job.job_id }}')"
-                style="width:auto;padding:.4rem 1rem;margin:0">💾 Save corrections</button>
+                style="width:auto;padding:.4rem 1rem;margin:0">💾 Save</button>
       </div>
       <div id="save-status-{{ job.job_id }}" style="font-size:.8rem;margin-top:.3rem"></div>
 
@@ -358,8 +358,8 @@ function renderPositionGrid(jobId) {
 
   const [b1, b2] = result.bar || [0, 0];
   const [o1, o2] = result.off || [0, 0];
-  const extras = `<table style="margin-top:.5rem">
-    <tr><th>Pt</th><th>${p1}</th><th>${p2}</th></tr>
+  const extras = `<table style="margin-top:.5rem;border-collapse:collapse">
+    <tr><th style="text-align:center;padding:.25rem .3rem;border-bottom:1px solid #333;color:#888;font-size:.75rem">Pt</th><th style="text-align:center;padding:.25rem .3rem;border-bottom:1px solid #333;color:#888;font-size:.75rem">${p1}</th><th style="text-align:center;padding:.25rem .3rem;border-bottom:1px solid #333;color:#888;font-size:.75rem">${p2}</th></tr>
     ${row('Bar', 'bar', b1, b2)}
     ${row('Off', 'off', o1, o2)}
   </table>`;
