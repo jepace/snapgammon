@@ -133,21 +133,10 @@
       <h2>Match details</h2>
       <div class="row" style="margin-bottom:.5rem">
         <div>
-          <label>Your checkers (which color?)</label>
-          <div class="radio-group">
-            <label><input type="radio" name="yc-{{ job.job_id }}" value="p1" checked
-                          onchange="onPerspectiveChange('{{ job.job_id }}')">
-              {{ job.result.player1_color }}</label><br>
-            <label><input type="radio" name="yc-{{ job.job_id }}" value="p2"
-                          onchange="onPerspectiveChange('{{ job.job_id }}')">
-              {{ job.result.player2_color }}</label>
-          </div>
-        </div>
-        <div>
           <label>On roll</label>
           <div class="radio-group">
             <label><input type="radio" name="wt-{{ job.job_id }}" value="me" checked
-                          onchange="onFormChange('{{ job.job_id }}')"> Me</label><br>
+                          onchange="onFormChange('{{ job.job_id }}')"> Me (white)</label><br>
             <label><input type="radio" name="wt-{{ job.job_id }}" value="opp"
                           onchange="onFormChange('{{ job.job_id }}')"> Opponent</label>
           </div>
@@ -263,9 +252,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const r = JSON.parse(jobDiv.dataset.thumb || 'null');
       if (!r) return;
       const f = JSON.parse(jobDiv.dataset.thumbform || '{}');
-      const meIsP1 = (f.your_color || 'p1') === 'p1';
       el.innerHTML = renderBoardSVG(r, {
-        p1Color: r.player1_color, p2Color: r.player2_color, meIsP1,
+        p1Color: r.player1_color, p2Color: r.player2_color, meIsP1: true,
         cubeValue: f.cube_value || 1,
         cubeOwner: f.cube_owner || 'center',
         dice: f.dice || '',
@@ -312,7 +300,7 @@ function applyForm(jobId, f) {
     if (el) el.checked = true;
   };
   const setVal = (id, val) => { const el = document.getElementById(id + '-' + jobId); if (el) el.value = val; };
-  if (f.your_color)            setRadio('yc', f.your_color);
+  // your_color ignored — white is always me (P1)
   if (f.whos_turn)             setRadio('wt', f.whos_turn);
   if (f.cube_owner)            setRadio('co', f.cube_owner);
   if (f.cube_value != null)    setRadio('cv', f.cube_value);
@@ -326,18 +314,15 @@ function applyForm(jobId, f) {
 
 function renderPositionGrid(jobId) {
   const result = boardResults[jobId];
-  // Label columns by perspective (Me / Opp), not the AI's unreliable colours.
-  // Which physical color is "me" comes from the "Your checkers" selection.
-  const yc = document.querySelector(`input[name="yc-${jobId}"]:checked`)?.value || 'p1';
+  // White (P1) is always Me.
   const c1 = result.player1_color, c2 = result.player2_color;
   const hint = c => c ? `<br><span style="font-size:.7rem;color:#777;font-weight:normal">${c}</span>` : '';
-  const p1 = (yc === 'p1' ? 'Me' : 'Opp') + hint(c1);
-  const p2 = (yc === 'p1' ? 'Opp' : 'Me') + hint(c2);
-  // Keep the pip-bar labels in sync with the perspective.
+  const p1 = 'Me' + hint(c1);
+  const p2 = 'Opp' + hint(c2);
   const l1 = document.getElementById('p1lbl-' + jobId);
   const l2 = document.getElementById('p2lbl-' + jobId);
-  if (l1) l1.textContent = (yc === 'p1' ? 'Me' : 'Opp') + (c1 ? ` (${c1})` : '');
-  if (l2) l2.textContent = (yc === 'p1' ? 'Opp' : 'Me') + (c2 ? ` (${c2})` : '');
+  if (l1) l1.textContent = 'Me' + (c1 ? ` (${c1})` : '');
+  if (l2) l2.textContent = 'Opp' + (c2 ? ` (${c2})` : '');
 
   function row(label, pt, c1, c2) {
     const jid = jobId;
@@ -404,13 +389,12 @@ function renderBoard(jobId) {
   const el = document.getElementById('board-' + jobId);
   if (!el || !boardResults[jobId]) return;
   const r = boardResults[jobId];
-  const yc = document.querySelector(`input[name="yc-${jobId}"]:checked`)?.value || 'p1';
   const wt = document.querySelector(`input[name="wt-${jobId}"]:checked`)?.value || 'me';
   const co = document.querySelector(`input[name="co-${jobId}"]:checked`)?.value || 'center';
   const cv = parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`)?.value || '1');
   const dice = (document.getElementById('di-' + jobId)?.value || '').trim();
   el.innerHTML = renderBoardSVG(r, {
-    p1Color: r.player1_color, p2Color: r.player2_color, meIsP1: yc === 'p1',
+    p1Color: r.player1_color, p2Color: r.player2_color, meIsP1: true,
     cubeValue: cv, cubeOwner: co,
     dice, diceOwner: wt,
   });
@@ -595,7 +579,6 @@ function formPayload(jobId, includeAnalysis) {
     analysis_enabled: includeAnalysis && analysisEnabled && /^\d\d$/.test(dice),
     analysis_plies: parseInt(document.getElementById('ply-'+jobId)?.value || analysisPlies),
     form: {
-      your_color:   document.querySelector(`input[name="yc-${jobId}"]:checked`).value,
       whos_turn:    document.querySelector(`input[name="wt-${jobId}"]:checked`).value,
       cube_owner:   document.querySelector(`input[name="co-${jobId}"]:checked`).value,
       cube_value:   parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`).value),

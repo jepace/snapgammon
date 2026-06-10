@@ -578,9 +578,9 @@ def generate_ids():
         return jsonify(error="Missing or malformed position data"), 400
 
     try:
-        i_am_p1 = form.get("your_color") == "p1"
+        # White (P1) is always "me"; only whos_turn determines who is on roll.
         i_am_on_roll = form.get("whos_turn") == "me"
-        player_is_p1 = i_am_p1 if i_am_on_roll else not i_am_p1
+        player_is_p1 = i_am_on_roll  # P1 on roll when me; P2 on roll when opp
 
         board = claude_result_to_board(result, player_is_p1=player_is_p1)
 

@@ -159,17 +159,10 @@
 
   <div class="row">
     <div>
-      <label>Your checkers (which color?)</label>
-      <div class="radio-group">
-        <label><input type="radio" name="your_color" value="p1" checked onchange="renderBoard()"> <span id="p1-color">?</span></label><br>
-        <label><input type="radio" name="your_color" value="p2" onchange="renderBoard()"> <span id="p2-color">?</span></label>
-      </div>
-    </div>
-    <div>
       <label>On roll</label>
       <div class="radio-group">
-        <label><input type="radio" name="whos_turn" value="me" checked> Me</label><br>
-        <label><input type="radio" name="whos_turn" value="opp"> Opponent</label>
+        <label><input type="radio" name="whos_turn" value="me" checked onchange="renderBoard()"> Me (white)</label><br>
+        <label><input type="radio" name="whos_turn" value="opp" onchange="renderBoard()"> Opponent</label>
       </div>
     </div>
   </div>
@@ -395,10 +388,8 @@ function showResult(result) {
   const conf = result.confidence || '?';
   const icon = {high: '🟢', medium: '🟡', low: '🔴'}[conf] || '⚪';
   document.getElementById('conf-badge').textContent = `${icon} ${conf}`;
-  document.getElementById('p1-color').textContent = result.player1_color || '?';
-  document.getElementById('p2-color').textContent = result.player2_color || '?';
-  document.getElementById('p1-color-pip').textContent = result.player1_color || 'P1';
-  document.getElementById('p2-color-pip').textContent = result.player2_color || 'P2';
+  document.getElementById('p1-color-pip').textContent = (result.player1_color || 'Me') + ' (me)';
+  document.getElementById('p2-color-pip').textContent = result.player2_color || 'Opp';
 
   // Auto-fill dice from photo if the model read them
   if (result.dice && /^\d\d$/.test(result.dice)) {
@@ -422,7 +413,7 @@ function showResult(result) {
   document.getElementById('section-position').style.display = '';
   document.getElementById('section-form').style.display = '';
   document.querySelectorAll(
-    'input[name=your_color], input[name=whos_turn], input[name=cube_value], ' +
+    'input[name=whos_turn], input[name=cube_value], ' +
     'input[name=cube_owner], #my_score, #opp_score, #match_length, #is_crawford'
   ).forEach(el => el.addEventListener('change', onFormChange));
   generateIds();
@@ -474,14 +465,12 @@ function renderPositionGrid(result) {
 function renderBoard() {
   const el = document.getElementById('board-display');
   if (!el || !boardResult) return;
-  const yc  = document.querySelector('input[name=your_color]:checked')?.value || 'p1';
-  const meIsP1 = yc === 'p1';
   const wt  = document.querySelector('input[name=whos_turn]:checked')?.value || 'me';
   const co  = document.querySelector('input[name=cube_owner]:checked')?.value || 'center';
   const cv  = parseInt(document.querySelector('input[name=cube_value]:checked')?.value || '1');
   const dice = (document.getElementById('dice_input')?.value || '').trim();
   el.innerHTML = renderBoardSVG(boardResult, {
-    p1Color: boardResult.player1_color, p2Color: boardResult.player2_color, meIsP1,
+    p1Color: boardResult.player1_color, p2Color: boardResult.player2_color, meIsP1: true,
     cubeValue: cv, cubeOwner: co,
     dice, diceOwner: wt,
   });
@@ -573,7 +562,6 @@ function formPayload(includeAnalysis = false) {
     analysis_enabled: includeAnalysis && analysisEnabled && /^\d\d$/.test(dice),
     analysis_plies: parseInt(document.getElementById('ply-select')?.value || analysisPlies),
     form: {
-      your_color:   document.querySelector('input[name=your_color]:checked').value,
       whos_turn:    document.querySelector('input[name=whos_turn]:checked').value,
       cube_owner:   document.querySelector('input[name=cube_owner]:checked').value,
       cube_value:   parseInt(document.querySelector('input[name=cube_value]:checked').value),

@@ -107,16 +107,17 @@ def match_to_gnubg_match_id(match: dict) -> str:
     cube_log2 = int(math.log2(max(1, match.get("cube_value", 1))))
 
     cube_owner = match.get("cube_owner", 0)
+    # On-roll player is always player1 (HIGH 40 bits); turn bit=1 selects player1.
     # gnubg: 00=player0 owns, 01=player1 owns, 11=centered
     if cube_owner == 0:
         cube_owner_bits = 0b11
     elif cube_owner == 1:
-        cube_owner_bits = 0b00  # player on roll (player 0) owns
+        cube_owner_bits = 0b01  # player on roll = player1 owns
     else:
-        cube_owner_bits = 0b01  # opponent (player 1) owns
+        cube_owner_bits = 0b00  # opponent = player0 owns
 
-    # turn = 0: player 0 (on roll) is always player 0 in our encoding
-    turn = 0
+    # turn=1: player1 (HIGH bits) is on roll — consistent with our position encoding
+    turn = 1
     crawford = 1 if match.get("is_crawford", False) else 0
     game_state = 0b001  # playing
 
@@ -126,8 +127,11 @@ def match_to_gnubg_match_id(match: dict) -> str:
     else:
         die1, die2 = 0, 0
 
+    # player_deciding=1 when dice are rolled and player is choosing a move
+    player_deciding = 1 if (die1 or die2) else 0
+
     match_length = match.get("match_length", 0)
-    p0_score = match.get("p1_score", 0)   # p1_score = player-on-roll = player 0
+    p0_score = match.get("p1_score", 0)   # p1_score = player-on-roll = player 1
     p1_score = match.get("p2_score", 0)
 
     bits = 0
@@ -141,7 +145,7 @@ def match_to_gnubg_match_id(match: dict) -> str:
     set_bits(turn,            6,  1)
     set_bits(crawford,        7,  1)
     set_bits(game_state,      8,  3)
-    set_bits(0,              11,  1)   # player_deciding: unused
+    set_bits(player_deciding, 11,  1)  # 1 when dice rolled, player choosing move
     set_bits(0,              12,  1)   # double_offered: unused
     set_bits(0,              13,  2)   # resignation: none
     set_bits(die1,           15,  3)
