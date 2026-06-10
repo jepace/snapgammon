@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Snapgammon — History</title>
+<title>Snapgammon — Saved</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #e8e8e8; max-width: 680px; margin: 0 auto; padding: 1rem; }
@@ -72,8 +72,8 @@
   <img id="lightbox-img" src="" alt="">
 </div>
 
-<nav><a href="/">← New analysis</a></nav>
-<h1>📋 History</h1>
+<nav><a href="/">← New</a></nav>
+<h1>📋 Saved</h1>
 
 {% if not jobs %}
 <p class="empty">No analyses yet.</p>
@@ -96,12 +96,6 @@
     <div class="job-name" id="name-hdr-{{ job.job_id }}"
          style="font-weight:600;{% if not job.name %}display:none{% endif %}">{{ job.name or '' }}</div>
     <div class="job-date">{{ job.created_at[:16].replace('T',' ') }}</div>
-    <div class="job-conf">
-      {% set conf = job.result.confidence if job.result else '' %}
-      {% if conf == 'high' %}🟢{% elif conf == 'medium' %}🟡{% elif conf == 'low' %}🔴{% endif %}
-      {{ conf }}{% if job.corrected %} · ✎ corrected{% endif %}
-    </div>
-    <div class="job-model">{% if job.provider == 'manual' %}✏️ manual entry{% else %}{{ job.provider }}/{{ job.model }} · {{ job.home_corner }}{% endif %}</div>
     <div class="job-actions">
       <button onclick="toggleDetail('{{ job.job_id }}')">Expand</button>
       {% if job.result %}
@@ -116,6 +110,12 @@
          {% if job.result %}data-result="{{ job.result | tojson | forceescape }}"{% endif %}
          {% if job.form %}data-form="{{ job.form | tojson | forceescape }}"{% endif %}>
       {% if job.result %}
+      <div style="font-size:.8rem;color:#666;margin-bottom:.5rem">
+        {% set conf = job.result.confidence if job.result else '' %}
+        {% if conf == 'high' %}🟢{% elif conf == 'medium' %}🟡{% elif conf == 'low' %}🔴{% endif %}
+        {{ conf }}{% if job.corrected %} · ✎ corrected{% endif %}
+        {% if job.provider != 'manual' %} · {{ job.provider }}/{{ job.model }} · {{ job.home_corner }}{% else %} · ✏️ manual entry{% endif %}
+      </div>
 
       <h2>Position</h2>
       <div id="pip-bar-{{ job.job_id }}" class="pip-bar">

@@ -704,7 +704,7 @@ def history():
     jobs.sort(key=lambda m: m.get("created_at") or "", reverse=True)
     jobs = jobs[:50]
     analysis_cfg = app_cfg.get("analysis", {})
-    return render_template("history.html", jobs=jobs,
+    return render_template("saved.html", jobs=jobs,
         analysis_enabled=analysis_cfg.get("enabled", False),
         analysis_plies=int(analysis_cfg.get("plies", 4)),
     )
