@@ -65,16 +65,16 @@
   <div id="msg-manual"></div>
 </div>
 
-<div style="margin-top:.75rem">
-  <label>My home board (points 1-6) is in the…</label>
-  <div class="radio-group">
-    <label><input type="radio" name="home_corner" value="bottom-right" checked> Bottom-right</label>
-    <label><input type="radio" name="home_corner" value="bottom-left"> Bottom-left</label>
-    <label><input type="radio" name="home_corner" value="top-right"> Top-right</label>
-    <label><input type="radio" name="home_corner" value="top-left"> Top-left</label>
+<div id="photo-only">
+  <div style="margin-top:.75rem">
+    <label>My home board (points 1-6) is in the…</label>
+    <div class="radio-group">
+      <label><input type="radio" name="home_corner" value="bottom-right" checked> Bottom-right</label>
+      <label><input type="radio" name="home_corner" value="bottom-left"> Bottom-left</label>
+      <label><input type="radio" name="home_corner" value="top-right"> Top-right</label>
+      <label><input type="radio" name="home_corner" value="top-left"> Top-left</label>
+    </div>
   </div>
-</div>
-<div id="photo-extras">
   <div style="margin-top:.5rem;margin-bottom:.75rem">
     <label>Extra hints for the AI (optional)</label>
     <input type="text" id="extra_hints" placeholder="e.g. white moves clockwise, it's a starting position">
@@ -86,16 +86,16 @@
   {% else %}
   <input type="hidden" id="preprocess" value="false">
   {% endif %}
+
+  <div id="msg-image"></div>
+
+  <details id="preview-details" open style="display:none">
+    <summary>Preview</summary>
+    <div class="inner"><img id="preview-img"></div>
+  </details>
+
+  <button id="read-btn" disabled onclick="readBoard()">📷 Read Board with AI</button>
 </div>
-
-<div id="msg-image"></div>
-
-<details id="preview-details" open style="display:none">
-  <summary>Preview</summary>
-  <div class="inner"><img id="preview-img"></div>
-</details>
-
-<button id="read-btn" disabled onclick="readBoard()">📷 Read Board with AI</button>
 
 <script>
 let imageFile = null;
@@ -105,6 +105,7 @@ function switchTab(name) {
   const names = ['photo', 'manual'];
   document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', names[i] === name));
   document.querySelectorAll('.tab-panel').forEach((p, i) => p.classList.toggle('active', names[i] === name));
+  document.getElementById('photo-only').style.display = name === 'manual' ? 'none' : '';
 }
 
 async function startManual() {
