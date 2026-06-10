@@ -117,9 +117,7 @@ def _format_board(result: dict) -> str:
     board = result.get("board", {})
     bar = result.get("bar", [0, 0])
     off = result.get("off", [0, 0])
-    p1 = result.get("player1_color", "P1")
-    p2 = result.get("player2_color", "P2")
-    lines = [f"  P1={p1!r}  P2={p2!r}  dice={result.get('dice')!r} "
+    lines = [f"  P1=white  P2=black  dice={result.get('dice')!r} "
              f"cube={result.get('cube')} owner={result.get('cube_owner')}"]
     occupied = []
     for i in range(1, 25):

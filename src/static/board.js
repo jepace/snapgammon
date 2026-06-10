@@ -3,7 +3,8 @@
 //   renderBoardSVG(result, opts) -> SVG string
 //
 // result: { board: {"1":[p1,p2],…,"24":[p1,p2]}, bar:[p1,p2], off:[p1,p2] }
-// opts:   { p1Color, p2Color, meIsP1 }  (all optional)
+// opts:   { meIsP1, crawford, cubeValue, cubeOwner, dice, diceOwner,
+//           myScore, oppScore, matchLength }  (all optional)
 //
 // Standard layout (matches XG/gnubg point numbering):
 //   bottom row, left→right: 12 11 10 9 8 7 | bar | 6 5 4 3 2 1
