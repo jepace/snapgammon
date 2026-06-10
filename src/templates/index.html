@@ -92,7 +92,7 @@
 <div class="tabs">
   <div class="tab active" onclick="switchTab('upload')">📁 Upload</div>
   <div class="tab" onclick="switchTab('camera')">📷 Camera</div>
-  <div class="tab" onclick="switchTab('manual')">✏️ Manual</div>
+  <div class="tab" onclick="switchTab('manual'); startManual()">✏️ Manual</div>
 </div>
 <div id="tab-upload" class="tab-panel active">
   <input type="file" id="file-input" accept="image/*" onchange="onFileSelected(this)">
@@ -103,9 +103,7 @@
   <button id="snap-btn" onclick="snapPhoto()">📸 Snap</button>
   <canvas id="snap-canvas" style="display:none"></canvas>
 </div>
-<div id="tab-manual" class="tab-panel">
-  <button onclick="startManual()" style="width:auto;padding:.5rem 1rem;margin-top:.5rem">✏️ Enter position manually</button>
-</div>
+<div id="tab-manual" class="tab-panel"></div>
 
 <div style="margin-top:.75rem">
   <label>My home board (points 1-6) is in the…</label>
@@ -301,6 +299,7 @@ function switchTab(name) {
 }
 
 async function startManual() {
+  if (boardResult) return;  // already have a position — don't reset
   setMsg('<span class="spinner"></span>Creating blank position…', 'info');
   try {
     const resp = await fetch('/new-manual', {method: 'POST'});
