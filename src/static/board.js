@@ -40,7 +40,7 @@ function renderBoardSVG(result, opts) {
 
   const PW = 36, PH = 150, BAR = 34, M = 18, CG = 46;
   const SIDE = 32;       // left margin (cube)
-  const RSIDE = showScore ? 52 : 32;  // right margin (dice + optional scores)
+  const RSIDE = showScore ? 52 : 36;  // right margin (scores or off-checker)
   const W = 12 * PW + BAR + M * 2 + SIDE + RSIDE;
   const H = PH * 2 + CG + M * 2;
 
@@ -155,16 +155,27 @@ function renderBoardSVG(result, opts) {
     svg += die(x2, dy, d2);
   }
 
+  // ── Off checkers — right margin, beside pt1 (bottom) and pt24 (top) ────────
+  const sx = W - RSIDE / 2;
+  function offChecker(count, who, atBottom) {
+    if (!count) return '';
+    const c = who === 1 ? P1 : P2;
+    const txt = c.fill === '#2b2b2b' ? '#fff' : '#222';
+    const cy = atBottom ? H - M - R - 2 : M + R + 2;
+    return `<circle cx="${sx}" cy="${cy}" r="${R}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.5"/>`
+         + `<text x="${sx}" y="${cy + 5}" text-anchor="middle" font-size="13" `
+         + `font-family="sans-serif" font-weight="700" fill="${txt}">${count}</text>`;
+  }
+  svg += offChecker(off[0] || 0, 1, true);   // P1 (me)  bottom-right
+  svg += offChecker(off[1] || 0, 2, false);  // P2 (opp) top-right
+
   // ── Scores (right margin) ─────────────────────────────────────────────────
   if (showScore) {
-    const sx = W - RSIDE / 2;
     const matchTxt = matchLength > 0 ? `/${matchLength}` : (matchLength === 0 ? '/∞' : '');
-    // Opponent score — top quarter
     if (oppScore !== null) {
       svg += `<text x="${sx}" y="${H/4 - 14}" text-anchor="middle" font-size="9" fill="#7fae9c" font-family="sans-serif">OPP</text>`;
       svg += `<text x="${sx}" y="${H/4 + 2}"  text-anchor="middle" font-size="16" font-weight="700" fill="#c8e6d4" font-family="sans-serif">${oppScore}${matchTxt}</text>`;
     }
-    // My score — bottom quarter
     if (myScore !== null) {
       svg += `<text x="${sx}" y="${H*3/4 - 10}" text-anchor="middle" font-size="9" fill="#7fae9c" font-family="sans-serif">ME</text>`;
       svg += `<text x="${sx}" y="${H*3/4 + 6}"  text-anchor="middle" font-size="16" font-weight="700" fill="#c8e6d4" font-family="sans-serif">${myScore}${matchTxt}</text>`;
@@ -173,13 +184,13 @@ function renderBoardSVG(result, opts) {
 
   svg += `</svg>`;
 
-  // Legend + off-board counts
+  // Legend — colour swatches only (off counts now shown on board)
   const meTag = (n) => (opts.meIsP1 === undefined ? '' : (n === 1) === opts.meIsP1 ? ' (Me)' : ' (Opp)');
   const sw = (c) => `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;`
                   + `background:${c.fill};border:1px solid ${c.stroke};vertical-align:middle"></span>`;
   const legend = `<div style="font-size:.78rem;color:#aaa;margin-top:.4rem;display:flex;gap:1rem;flex-wrap:wrap">`
-    + `<span>${sw(P1)} ${opts.p1Color || 'Player 1'}${meTag(1)} — off: ${off[0] || 0}</span>`
-    + `<span>${sw(P2)} ${opts.p2Color || 'Player 2'}${meTag(2)} — off: ${off[1] || 0}</span>`
+    + `<span>${sw(P1)} ${opts.p1Color || 'Player 1'}${meTag(1)}</span>`
+    + `<span>${sw(P2)} ${opts.p2Color || 'Player 2'}${meTag(2)}</span>`
     + `</div>`;
 
   return svg + legend;
