@@ -655,9 +655,21 @@ async function saveCorrections() {
   }
 }
 
-function cubeHtml(action, equities) {
-  let h = `<div class="alert info" style="margin-bottom:.5rem">Cube: <strong>${action}</strong></div>`;
+function cubeHtml(action, equities, data) {
+  let h = '';
+  // Cubeless equity + win probabilities header
+  if (data && data.cubeless_equity != null) {
+    const eq = (data.cubeless_equity >= 0 ? '+' : '') + data.cubeless_equity.toFixed(3);
+    h += `<div style="font-size:.8rem;color:#888;margin-bottom:.2rem">${data.cubeless_plies}-ply cubeless equity: <span style="font-family:monospace;color:#c8e6d4">${eq}</span></div>`;
+    if (data.win_probs && data.win_probs.length === 6) {
+      const [w, wg, wbg, l, lg, lbg] = data.win_probs.map(p => (p * 100).toFixed(1));
+      h += `<div style="font-size:.78rem;color:#888;font-family:monospace;margin-bottom:.5rem">` +
+           `W ${w}%  G ${wg}%  BG ${wbg}%&nbsp;&nbsp;/&nbsp;&nbsp;L ${l}%  G ${lg}%  BG ${lbg}%</div>`;
+    }
+  }
+  // Cubeful equities table
   if (equities && equities.length) {
+    h += `<div style="font-size:.78rem;color:#888;margin-bottom:.2rem">Cubeful equities</div>`;
     const best = equities[0].equity;
     for (const e of equities) {
       const eq = (e.equity >= 0 ? '+' : '') + e.equity.toFixed(3);
@@ -671,7 +683,10 @@ function cubeHtml(action, equities) {
            `<span class="move-equity" style="${color ? 'color:'+color : ';color:#aaa'}">${eq}</span>` +
            `</div>`;
     }
+    h += `<div style="margin-top:.5rem"></div>`;
   }
+  // Recommendation
+  h += `<div class="alert info" style="margin-top:.3rem">Cube: <strong>${action}</strong></div>`;
   return h;
 }
 
@@ -693,7 +708,7 @@ async function runGnubgAnalysis() {
       content.innerHTML = `<div class="alert error">gnubg error: ${data.gnubg_error}</div>`;
     } else if (data.moves && data.moves.length) {
       let html = '';
-      if (data.cube_action) html += cubeHtml(data.cube_action, data.cube_equities || []);
+      if (data.cube_action) html += cubeHtml(data.cube_action, data.cube_equities || [], data);
       const bestEq = data.moves[0].equity;   // rank 1 = best
       for (const m of data.moves) {
         const medal = m.rank === 1 ? '🥇' : m.rank + '.';
@@ -705,7 +720,7 @@ async function runGnubgAnalysis() {
       }
       content.innerHTML = html;
     } else if (data.cube_action) {
-      content.innerHTML = cubeHtml(data.cube_action, data.cube_equities || []);
+      content.innerHTML = cubeHtml(data.cube_action, data.cube_equities || [], data);
     } else {
       content.innerHTML = '<div class="alert warn">gnubg returned no analysis — is the position valid?</div>';
     }

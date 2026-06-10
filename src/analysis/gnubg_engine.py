@@ -40,6 +40,9 @@ class AnalysisResult:
     moves: list[Move] = field(default_factory=list)
     cube_action: str = ""
     cube_equities: list[CubeEquity] = field(default_factory=list)
+    cubeless_equity: float | None = None
+    cubeless_plies: int = 0
+    win_probs: list[float] = field(default_factory=list)  # W Wg Wbg L Lg Lbg
     raw_output: str = ""
 
 
@@ -87,12 +90,16 @@ class GnubgEngine:
         moves = _parse_moves(output)
         cube = _parse_cube_action(output)
         cube_eqs = _parse_cube_equities(output)
+        cl_eq, cl_plies, win_probs = _parse_cubeless(output)
         log.info("gnubg: %d moves parsed, cube_action=%r", len(moves), cube)
         if not moves and not cube:
             log.warning("gnubg: no moves parsed — raw output:\n%s", output)
 
         return AnalysisResult(moves=moves, cube_action=cube,
-                              cube_equities=cube_eqs, raw_output=output)
+                              cube_equities=cube_eqs,
+                              cubeless_equity=cl_eq, cubeless_plies=cl_plies,
+                              win_probs=win_probs,
+                              raw_output=output)
 
     # kept for API compatibility
     def alive(self) -> bool:
@@ -129,6 +136,17 @@ _CUBEFUL_SECTION_RE = re.compile(
 )
 _CUBEFUL_LINE_RE = re.compile(
     r"^\s*(\d+)\.\s+(.+?)\s{2,}([+-]?\d+\.\d+)",
+    re.MULTILINE,  # ^ must match start of each line
+)
+
+# "4-ply cubeless equity +0.117"
+_CUBELESS_RE = re.compile(
+    r"(\d+)-ply cubeless equity\s+([+-]?\d+\.\d+)",
+    re.IGNORECASE,
+)
+# "  0.514 0.242 0.021 - 0.486 0.172 0.002"  (W Wg Wbg - L Lg Lbg)
+_WIN_PROBS_RE = re.compile(
+    r"(\d+\.\d+)\s+(\d+\.\d+)\s+(\d+\.\d+)\s+-\s+(\d+\.\d+)\s+(\d+\.\d+)\s+(\d+\.\d+)"
 )
 
 # Within a move line, notation is everything after the method/ply label.
@@ -184,3 +202,15 @@ def _parse_cube_equities(text: str) -> list[CubeEquity]:
             equity=float(lm.group(3)),
         ))
     return equities
+
+
+def _parse_cubeless(text: str) -> tuple[float | None, int, list[float]]:
+    """Return (cubeless_equity, plies, [W, Wg, Wbg, L, Lg, Lbg]) or (None, 0, [])."""
+    cm = _CUBELESS_RE.search(text)
+    if not cm:
+        return None, 0, []
+    plies = int(cm.group(1))
+    equity = float(cm.group(2))
+    pm = _WIN_PROBS_RE.search(text)
+    probs = [float(pm.group(i)) for i in range(1, 7)] if pm else []
+    return equity, plies, probs

@@ -646,6 +646,10 @@ def generate_ids():
                         {"rank": e.rank, "action": e.action, "equity": e.equity}
                         for e in analysis.cube_equities
                     ]
+                    if analysis.cubeless_equity is not None:
+                        response["cubeless_equity"] = analysis.cubeless_equity
+                        response["cubeless_plies"] = analysis.cubeless_plies
+                        response["win_probs"] = analysis.win_probs
                 except Exception as exc:
                     log.error("gnubg error: %s", exc)
                     response["gnubg_error"] = "Move analysis failed for this position."
