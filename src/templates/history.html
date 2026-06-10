@@ -253,7 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!r) return;
       const f = JSON.parse(jobDiv.dataset.thumbform || '{}');
       el.innerHTML = renderBoardSVG(r, {
-        p1Color: r.player1_color, p2Color: r.player2_color, meIsP1: true,
+        meIsP1: true,
         cubeValue: f.cube_value || 1,
         cubeOwner: f.cube_owner || 'center',
         dice: f.dice || '',
@@ -285,6 +285,17 @@ function initJob(jobId) {
   }
   if (!result.bar) result.bar = [0, 0];
   if (!result.off) result.off = [0, 0];
+  // Initialise off from visible count when not already set
+  if (!result.off[0] && !result.off[1]) {
+    let iv1 = 0, iv2 = 0;
+    for (let i = 1; i <= 24; i++) {
+      const [c1, c2] = result.board[String(i)] || [0, 0];
+      iv1 += c1; iv2 += c2;
+    }
+    iv1 += result.bar[0] || 0; iv2 += result.bar[1] || 0;
+    result.off[0] = Math.max(0, 15 - iv1);
+    result.off[1] = Math.max(0, 15 - iv2);
+  }
   boardResults[jobId] = result;
   // Restore saved match settings (dice, cube, perspective, scores…) if present.
   if (d.dataset.form) {
@@ -314,15 +325,12 @@ function applyForm(jobId, f) {
 
 function renderPositionGrid(jobId) {
   const result = boardResults[jobId];
-  // White (P1) is always Me.
-  const c1 = result.player1_color, c2 = result.player2_color;
-  const hint = c => c ? `<br><span style="font-size:.7rem;color:#777;font-weight:normal">${c}</span>` : '';
-  const p1 = 'Me' + hint(c1);
-  const p2 = 'Opp' + hint(c2);
+  const p1 = 'White (me)';
+  const p2 = 'Black (opp)';
   const l1 = document.getElementById('p1lbl-' + jobId);
   const l2 = document.getElementById('p2lbl-' + jobId);
-  if (l1) l1.textContent = 'Me' + (c1 ? ` (${c1})` : '');
-  if (l2) l2.textContent = 'Opp' + (c2 ? ` (${c2})` : '');
+  if (l1) l1.textContent = 'White (me)';
+  if (l2) l2.textContent = 'Black (opp)';
 
   function row(label, pt, c1, c2) {
     const jid = jobId;
@@ -398,7 +406,7 @@ function renderBoard(jobId) {
   const oppScore = parseInt(document.getElementById('os-' + jobId)?.value) || 0;
   const matchLen = parseInt(document.getElementById('ml-' + jobId)?.value) || 0;
   el.innerHTML = renderBoardSVG(r, {
-    p1Color: r.player1_color, p2Color: r.player2_color, meIsP1: true,
+    meIsP1: true,
     crawford, cubeValue: cv, cubeOwner: co,
     dice, diceOwner: wt,
     myScore, oppScore, matchLength: matchLen,
@@ -430,15 +438,17 @@ function updatePipCounts(jobId) {
     v1 += c1; v2 += c2;
   }
   v1 += result.bar?.[0] || 0; v2 += result.bar?.[1] || 0;
-  const off1 = Math.max(0, 15 - v1), off2 = Math.max(0, 15 - v2);
-  if (result.off) { result.off[0] = off1; result.off[1] = off2; }
+  // off is authoritative — never overwrite it here
+  const off1 = result.off?.[0] || 0;
+  const off2 = result.off?.[1] || 0;
+  const total1 = v1 + off1, total2 = v2 + off2;
 
   let bothColors = false;
   for (let i = 1; i <= 24; i++) {
     const [c1, c2] = result.board[String(i)] || [0, 0];
     if (c1 > 0 && c2 > 0) { bothColors = true; break; }
   }
-  const valid = v1 <= 15 && v2 <= 15 && !bothColors;
+  const valid = total1 === 15 && total2 === 15 && !bothColors;
 
   const el = document.getElementById('ckstat-' + jobId);
   if (bothColors) {
@@ -447,7 +457,7 @@ function updatePipCounts(jobId) {
     const offTag = (off1 || off2) ? ` · ${off1}/${off2} off` : '';
     el.innerHTML = `<span class="checker-ok">✓ 15/15${offTag}</span>`;
   } else {
-    el.innerHTML = `<span class="checker-warn">⚠️ ${v1}/${v2} visible (too many)</span>`;
+    el.innerHTML = `<span class="checker-warn">⚠️ ${total1}/${total2} total (need 15 each)</span>`;
   }
 
   const gbtn = document.getElementById('gbtn-' + jobId);

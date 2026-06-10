@@ -372,6 +372,17 @@ async function pollJob(jobId) {
       }
       if (!boardResult.bar) boardResult.bar = [0, 0];
       if (!boardResult.off) boardResult.off = [0, 0];
+      // Initialise off from visible count (borne-off checkers aren't in the photo)
+      {
+        let iv1 = 0, iv2 = 0;
+        for (let i = 1; i <= 24; i++) {
+          const [c1, c2] = boardResult.board[String(i)] || [0, 0];
+          iv1 += c1; iv2 += c2;
+        }
+        iv1 += boardResult.bar[0] || 0; iv2 += boardResult.bar[1] || 0;
+        boardResult.off[0] = Math.max(0, 15 - iv1);
+        boardResult.off[1] = Math.max(0, 15 - iv2);
+      }
       showResult(boardResult);
     } else {
       setMsg(job.message || 'AI reading failed', 'error');
@@ -388,8 +399,8 @@ function showResult(result) {
   const conf = result.confidence || '?';
   const icon = {high: '🟢', medium: '🟡', low: '🔴'}[conf] || '⚪';
   document.getElementById('conf-badge').textContent = `${icon} ${conf}`;
-  document.getElementById('p1-color-pip').textContent = (result.player1_color || 'Me') + ' (me)';
-  document.getElementById('p2-color-pip').textContent = result.player2_color || 'Opp';
+  document.getElementById('p1-color-pip').textContent = 'White (me)';
+  document.getElementById('p2-color-pip').textContent = 'Black';
 
   // Auto-fill dice from photo if the model read them
   if (result.dice && /^\d\d$/.test(result.dice)) {
@@ -420,8 +431,8 @@ function showResult(result) {
 }
 
 function renderPositionGrid(result) {
-  const p1 = result.player1_color || 'P1';
-  const p2 = result.player2_color || 'P2';
+  const p1 = 'White';
+  const p2 = 'Black';
 
   function row(label, pt, c1, c2) {
     function stepper(pl, val) {
@@ -474,7 +485,7 @@ function renderBoard() {
   const oppScore = parseInt(document.getElementById('opp_score')?.value) || 0;
   const matchLen = parseInt(document.getElementById('match_length')?.value) || 0;
   el.innerHTML = renderBoardSVG(boardResult, {
-    p1Color: boardResult.player1_color, p2Color: boardResult.player2_color, meIsP1: true,
+    meIsP1: true,
     crawford, cubeValue: cv, cubeOwner: co,
     dice, diceOwner: wt,
     myScore, oppScore, matchLength: matchLen,
@@ -526,16 +537,18 @@ function updatePipCounts() {
     v1 += c1; v2 += c2;
   }
   v1 += boardResult.bar?.[0] || 0; v2 += boardResult.bar?.[1] || 0;
-  const off1 = Math.max(0, 15 - v1), off2 = Math.max(0, 15 - v2);
-  if (boardResult.off) { boardResult.off[0] = off1; boardResult.off[1] = off2; }
+  // off is authoritative — never overwrite it here
+  const off1 = boardResult.off?.[0] || 0;
+  const off2 = boardResult.off?.[1] || 0;
+  const total1 = v1 + off1, total2 = v2 + off2;
 
-  // Position is invalid if either side has >15 visible, or any point has both colors.
+  // Position is invalid if totals ≠ 15 or any point has both colors.
   let bothColors = false;
   for (let i = 1; i <= 24; i++) {
     const [c1, c2] = boardResult.board[String(i)] || [0, 0];
     if (c1 > 0 && c2 > 0) { bothColors = true; break; }
   }
-  const valid = v1 <= 15 && v2 <= 15 && !bothColors;
+  const valid = total1 === 15 && total2 === 15 && !bothColors;
 
   const el = document.getElementById('checker-status');
   if (bothColors) {
@@ -544,7 +557,7 @@ function updatePipCounts() {
     const offTag = (off1 || off2) ? ` · ${off1}/${off2} off` : '';
     el.innerHTML = `<span class="checker-ok">✓ 15/15${offTag}</span>`;
   } else {
-    el.innerHTML = `<span class="checker-warn">⚠️ ${v1+off1}/${v2+off2} checkers</span>`;
+    el.innerHTML = `<span class="checker-warn">⚠️ ${total1}/${total2} total (need 15 each)</span>`;
   }
 
   // Disable "Get best moves" on an invalid position — gnubg would just reject it.
