@@ -459,7 +459,7 @@ function onPerspectiveChange(jobId) {
 }
 
 function onFormChange(jobId) {
-  if (boardResults[jobId]) generateIds(jobId);
+  if (boardResults[jobId]) { renderBoard(jobId); generateIds(jobId); }
 }
 
 async function generateIds(jobId) {

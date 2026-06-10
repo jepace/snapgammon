@@ -551,7 +551,7 @@ function updatePipCounts() {
 }
 
 function onFormChange() {
-  if (boardResult) generateIds();
+  if (boardResult) { renderBoard(); generateIds(); }
 }
 
 function formPayload(includeAnalysis = false) {
