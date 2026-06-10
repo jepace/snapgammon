@@ -389,13 +389,14 @@ function renderBoard(jobId) {
   const el = document.getElementById('board-' + jobId);
   if (!el || !boardResults[jobId]) return;
   const r = boardResults[jobId];
-  const wt = document.querySelector(`input[name="wt-${jobId}"]:checked`)?.value || 'me';
-  const co = document.querySelector(`input[name="co-${jobId}"]:checked`)?.value || 'center';
-  const cv = parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`)?.value || '1');
-  const dice = (document.getElementById('di-' + jobId)?.value || '').trim();
+  const wt       = document.querySelector(`input[name="wt-${jobId}"]:checked`)?.value || 'me';
+  const crawford = document.getElementById('cr-' + jobId)?.checked;
+  const cv       = parseInt(document.querySelector(`input[name="cv-${jobId}"]:checked`)?.value || '1');
+  const co       = crawford || cv === 1 ? 'center' : (document.querySelector(`input[name="co-${jobId}"]:checked`)?.value || 'center');
+  const dice     = (document.getElementById('di-' + jobId)?.value || '').trim();
   el.innerHTML = renderBoardSVG(r, {
     p1Color: r.player1_color, p2Color: r.player2_color, meIsP1: true,
-    cubeValue: cv, cubeOwner: co,
+    cubeValue: crawford ? null : cv, cubeOwner: co,
     dice, diceOwner: wt,
   });
 }
