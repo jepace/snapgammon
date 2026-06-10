@@ -642,6 +642,10 @@ def generate_ids():
                         for m in analysis.moves[:5]
                     ]
                     response["cube_action"] = analysis.cube_action
+                    response["cube_equities"] = [
+                        {"rank": e.rank, "action": e.action, "equity": e.equity}
+                        for e in analysis.cube_equities
+                    ]
                 except Exception as exc:
                     log.error("gnubg error: %s", exc)
                     response["gnubg_error"] = "Move analysis failed for this position."

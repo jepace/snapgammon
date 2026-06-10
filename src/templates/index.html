@@ -655,6 +655,26 @@ async function saveCorrections() {
   }
 }
 
+function cubeHtml(action, equities) {
+  let h = `<div class="alert info" style="margin-bottom:.5rem">Cube: <strong>${action}</strong></div>`;
+  if (equities && equities.length) {
+    const best = equities[0].equity;
+    for (const e of equities) {
+      const eq = (e.equity >= 0 ? '+' : '') + e.equity.toFixed(3);
+      const err = e.equity - best;
+      const diff = e.rank === 1 ? 'best' : (err >= 0 ? '+' : '') + err.toFixed(3);
+      const color = e.rank === 1 ? '' : moveColor(Math.abs(err));
+      h += `<div class="move-row" style="${color ? 'color:'+color : ''}">` +
+           `<span class="move-rank">${e.rank}.</span>` +
+           `<span class="move-notation">${e.action}</span>` +
+           `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span>` +
+           `<span class="move-equity" style="${color ? 'color:'+color : ';color:#aaa'}">${eq}</span>` +
+           `</div>`;
+    }
+  }
+  return h;
+}
+
 async function runGnubgAnalysis() {
   if (!boardResult) return;
   const btn = document.getElementById('gnubg-btn');
@@ -673,7 +693,7 @@ async function runGnubgAnalysis() {
       content.innerHTML = `<div class="alert error">gnubg error: ${data.gnubg_error}</div>`;
     } else if (data.moves && data.moves.length) {
       let html = '';
-      if (data.cube_action) html += `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
+      if (data.cube_action) html += cubeHtml(data.cube_action, data.cube_equities || []);
       const bestEq = data.moves[0].equity;   // rank 1 = best
       for (const m of data.moves) {
         const medal = m.rank === 1 ? '🥇' : m.rank + '.';
@@ -685,7 +705,7 @@ async function runGnubgAnalysis() {
       }
       content.innerHTML = html;
     } else if (data.cube_action) {
-      content.innerHTML = `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
+      content.innerHTML = cubeHtml(data.cube_action, data.cube_equities || []);
     } else {
       content.innerHTML = '<div class="alert warn">gnubg returned no analysis — is the position valid?</div>';
     }

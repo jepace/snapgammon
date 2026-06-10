@@ -29,9 +29,17 @@ class Move:
 
 
 @dataclass
+class CubeEquity:
+    rank: int
+    action: str
+    equity: float
+
+
+@dataclass
 class AnalysisResult:
     moves: list[Move] = field(default_factory=list)
     cube_action: str = ""
+    cube_equities: list[CubeEquity] = field(default_factory=list)
     raw_output: str = ""
 
 
@@ -78,11 +86,13 @@ class GnubgEngine:
 
         moves = _parse_moves(output)
         cube = _parse_cube_action(output)
+        cube_eqs = _parse_cube_equities(output)
         log.info("gnubg: %d moves parsed, cube_action=%r", len(moves), cube)
         if not moves and not cube:
             log.warning("gnubg: no moves parsed — raw output:\n%s", output)
 
-        return AnalysisResult(moves=moves, cube_action=cube, raw_output=output)
+        return AnalysisResult(moves=moves, cube_action=cube,
+                              cube_equities=cube_eqs, raw_output=output)
 
     # kept for API compatibility
     def alive(self) -> bool:
@@ -110,7 +120,16 @@ _PROB_RE = re.compile(
     re.MULTILINE,
 )
 
-_CUBE_RE = re.compile(r"Correct cube action:\s*(.+)", re.IGNORECASE)
+_CUBE_RE = re.compile(r"(?:Proper|Correct) cube action:\s*(.+)", re.IGNORECASE)
+
+# Cubeful equities block: "1. No double    +0.133"  "2. Double, pass  +1.000  (+0.867)"
+_CUBEFUL_SECTION_RE = re.compile(
+    r"Cubeful equities:\s*\n((?:[ \t]*\d+\..*\n?)+)",
+    re.IGNORECASE,
+)
+_CUBEFUL_LINE_RE = re.compile(
+    r"^\s*(\d+)\.\s+(.+?)\s{2,}([+-]?\d+\.\d+)",
+)
 
 # Within a move line, notation is everything after the method/ply label.
 # "Cubeful 0-ply  8/5 6/5" → method="Cubeful 0-ply", notation="8/5 6/5"
@@ -151,3 +170,17 @@ def _parse_moves(text: str) -> list[Move]:
 def _parse_cube_action(text: str) -> str:
     m = _CUBE_RE.search(text)
     return m.group(1).strip() if m else ""
+
+
+def _parse_cube_equities(text: str) -> list[CubeEquity]:
+    sm = _CUBEFUL_SECTION_RE.search(text)
+    if not sm:
+        return []
+    equities = []
+    for lm in _CUBEFUL_LINE_RE.finditer(sm.group(1)):
+        equities.append(CubeEquity(
+            rank=int(lm.group(1)),
+            action=lm.group(2).strip(),
+            equity=float(lm.group(3)),
+        ))
+    return equities
