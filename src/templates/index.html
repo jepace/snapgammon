@@ -20,7 +20,7 @@
   button { width: 100%; padding: .75rem; background: #1a6ef5; border: none; border-radius: 6px; color: #fff; font-size: 1rem; cursor: pointer; margin-top: .5rem; }
   button:disabled { background: #333; color: #666; cursor: not-allowed; }
   button.sec { background: #2a2a2a; border: 1px solid #444; }
-  .tabs { display: flex; border-bottom: 1px solid #333; margin-bottom: .75rem; }
+  .tabs { display: flex; border-bottom: 1px solid #333; margin-bottom: 0; }
   .tab { padding: .5rem 1rem; cursor: pointer; font-size: .9rem; color: #888; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tab.active { color: #e8e8e8; border-color: #6a9fff; }
   .tab-panel { display: none; }
@@ -89,10 +89,18 @@
 <p class="provider-badge">🤖 {{ provider|capitalize }} / {{ model }}</p>
 {% endif %}
 
-<div class="tabs">
-  <div class="tab active" onclick="switchTab('upload')">📁 Upload</div>
-  <div class="tab" onclick="switchTab('camera')">📷 Camera</div>
-  <div class="tab" onclick="switchTab('manual'); startManual()">✏️ Manual</div>
+<div style="display:flex;align-items:stretch;gap:0;margin-bottom:.75rem">
+  <div class="tabs" style="flex:1;margin-bottom:0;border-bottom:1px solid #333">
+    <div class="tab active" onclick="switchTab('upload')">📁 Upload</div>
+    <div class="tab" onclick="switchTab('camera')">📷 Camera</div>
+    <div class="tab" onclick="switchTab('manual'); startManual()">✏️ Manual</div>
+  </div>
+  <div id="save-widget" style="display:none;align-items:center;gap:.4rem;border-bottom:1px solid #333;padding-bottom:2px">
+    <input type="text" id="pos-name" maxlength="80" placeholder="Name…"
+           style="width:140px;padding:.3rem .5rem;font-size:.8rem;margin:0">
+    <button onclick="saveCorrections()" style="width:auto;padding:.35rem .8rem;font-size:.85rem;margin:0">💾 Save</button>
+    <span id="save-status" style="font-size:.8rem;white-space:nowrap"></span>
+  </div>
 </div>
 <div id="tab-upload" class="tab-panel active">
   <input type="file" id="file-input" accept="image/*" onchange="onFileSelected(this)">
@@ -215,20 +223,6 @@
     <code id="gnubg-out"></code>
     <button class="copy-btn" onclick="copyText('gnubg-out', this)">Copy</button>
   </div>
-</div>
-
-<!-- Save / name -->
-<div id="section-save" style="display:none">
-  <hr class="divider">
-  <div style="display:flex;align-items:flex-end;gap:.5rem">
-    <div style="flex:1">
-      <label>Name (optional)</label>
-      <input type="text" id="pos-name" maxlength="80" placeholder="e.g. tricky 6-1 bear-off">
-    </div>
-    <button class="sec" onclick="saveCorrections()"
-            style="width:auto;padding:.5rem 1rem;margin:0">💾 Save</button>
-  </div>
-  <div id="save-status" style="font-size:.85rem;margin-top:.3rem"></div>
 </div>
 
 <!-- gnubg best moves -->
@@ -645,7 +639,7 @@ async function generateIds() {
     document.getElementById('xgid-out').textContent = data.xgid;
     document.getElementById('gnubg-out').textContent = data.gnubg_id;
     document.getElementById('section-ids').style.display = '';
-    document.getElementById('section-save').style.display = '';
+    document.getElementById('save-widget').style.display = 'flex';
     if (analysisEnabled) document.getElementById('section-analysis').style.display = '';
   } catch (e) { /* ignore */ }
 }
