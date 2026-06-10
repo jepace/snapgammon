@@ -623,7 +623,7 @@ def generate_ids():
     response = {"xgid": xgid, "gnubg_id": gnubg_id}
 
     analysis_cfg = app_cfg.get("analysis", {})
-    if data.get("analysis_enabled") and dice != "00":
+    if data.get("analysis_enabled"):
         plies = _safe_int(data.get("analysis_plies"), analysis_cfg.get("plies", 4))
         plies = min(max(plies, 0), 4)
         engine, err = _get_gnubg(analysis_cfg)

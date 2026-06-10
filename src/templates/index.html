@@ -215,6 +215,20 @@
   </div>
 </div>
 
+<!-- Save / name -->
+<div id="section-save" style="display:none">
+  <hr class="divider">
+  <div style="display:flex;align-items:flex-end;gap:.5rem">
+    <div style="flex:1">
+      <label>Name (optional)</label>
+      <input type="text" id="pos-name" maxlength="80" placeholder="e.g. tricky 6-1 bear-off">
+    </div>
+    <button class="sec" onclick="saveCorrections()"
+            style="width:auto;padding:.5rem 1rem;margin:0">💾 Save</button>
+  </div>
+  <div id="save-status" style="font-size:.85rem;margin-top:.3rem"></div>
+</div>
+
 <!-- gnubg best moves -->
 {% if analysis_enabled %}
 <div id="section-analysis" style="display:none">
@@ -244,9 +258,10 @@
 <script>
 const analysisEnabled = {{ analysis_enabled | tojson }};
 const analysisPlies   = {{ analysis_plies }};
-let boardResult = null;
-let imageFile   = null;
-let pollTimer   = null;
+let boardResult   = null;
+let imageFile     = null;
+let pollTimer     = null;
+let currentJobId  = null;
 
 async function copyText(elId, btn) {
   const el = document.getElementById(elId);
@@ -343,6 +358,7 @@ async function readBoard() {
 }
 
 function startPolling(jobId) {
+  currentJobId = jobId;
   setReadBtn('<span class="spinner"></span>AI reading board…', true);
   pollTimer = setInterval(() => pollJob(jobId), 3000);
   pollJob(jobId);
@@ -585,7 +601,7 @@ function formPayload(includeAnalysis = false) {
   const dice = diceEl ? diceEl.value.trim() : '';
   return {
     result: boardResult,
-    analysis_enabled: includeAnalysis && analysisEnabled && /^\d\d$/.test(dice),
+    analysis_enabled: includeAnalysis && analysisEnabled,
     analysis_plies: parseInt(document.getElementById('ply-select')?.value || analysisPlies),
     form: {
       whos_turn:    document.querySelector('input[name=whos_turn]:checked').value,
@@ -612,8 +628,31 @@ async function generateIds() {
     document.getElementById('xgid-out').textContent = data.xgid;
     document.getElementById('gnubg-out').textContent = data.gnubg_id;
     document.getElementById('section-ids').style.display = '';
+    document.getElementById('section-save').style.display = '';
     if (analysisEnabled) document.getElementById('section-analysis').style.display = '';
   } catch (e) { /* ignore */ }
+}
+
+async function saveCorrections() {
+  if (!boardResult || !currentJobId) return;
+  const status = document.getElementById('save-status');
+  const name     = (document.getElementById('pos-name')?.value || '').trim();
+  const xgid     = (document.getElementById('xgid-out')?.textContent || '').trim();
+  const gnubg_id = (document.getElementById('gnubg-out')?.textContent || '').trim();
+  const payload  = Object.assign({}, boardResult,
+    {name, form: formPayload(false).form, xgid, gnubg_id});
+  status.textContent = 'Saving…'; status.style.color = '#888';
+  try {
+    const resp = await fetch(`/job/${currentJobId}/result`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) { status.textContent = data.error || 'Save failed'; status.style.color = '#e05c5c'; return; }
+    status.textContent = '✓ Saved'; status.style.color = '#4dcc80';
+  } catch (e) {
+    status.textContent = 'Network error: ' + e.message; status.style.color = '#e05c5c';
+  }
 }
 
 async function runGnubgAnalysis() {
@@ -645,8 +684,10 @@ async function runGnubgAnalysis() {
         html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-diff" style="color:${color}">${diff}</span><span class="move-equity" style="color:${color}">${eq}</span></div>`;
       }
       content.innerHTML = html;
+    } else if (data.cube_action) {
+      content.innerHTML = `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
     } else {
-      content.innerHTML = '<div class="alert warn">gnubg returned no moves — are the dice set?</div>';
+      content.innerHTML = '<div class="alert warn">gnubg returned no analysis — is the position valid?</div>';
     }
   } catch (e) {
     content.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;

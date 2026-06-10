@@ -599,7 +599,7 @@ function formPayload(jobId, includeAnalysis) {
   const dice = document.getElementById('di-'+jobId).value.trim();
   return {
     result: boardResults[jobId],
-    analysis_enabled: includeAnalysis && analysisEnabled && /^\d\d$/.test(dice),
+    analysis_enabled: includeAnalysis && analysisEnabled,
     analysis_plies: parseInt(document.getElementById('ply-'+jobId)?.value || analysisPlies),
     form: {
       whos_turn:    document.querySelector(`input[name="wt-${jobId}"]:checked`).value,
@@ -648,8 +648,10 @@ async function runGnubg(jobId) {
         </div>`;
       }
       out.innerHTML = html;
+    } else if (data.cube_action) {
+      out.innerHTML = `<div class="alert info">Cube: <strong>${data.cube_action}</strong></div>`;
     } else {
-      out.innerHTML = '<div class="alert warn">gnubg returned no moves — are the dice set?</div>';
+      out.innerHTML = '<div class="alert warn">gnubg returned no analysis — is the position valid?</div>';
     }
   } catch (e) {
     out.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
