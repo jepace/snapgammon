@@ -44,6 +44,11 @@
   button { padding: .5rem .9rem; background: #1a6ef5; border: none; border-radius: 6px; color: #fff; font-size: .85rem; cursor: pointer; }
   button.sec { background: #1e1e1e; border: 1px solid #444; }
   button:disabled { background: #2a2a2a; color: #666; border-color: #333; cursor: not-allowed; }
+  .move-row { display: flex; align-items: center; gap: .5rem; padding: .25rem 0; border-bottom: 1px solid #222; font-size: .85rem; }
+  .move-rank { width: 1.2rem; text-align: center; }
+  .move-notation { flex: 1; font-weight: 600; }
+  .move-diff { font-family: monospace; min-width: 3.5rem; text-align: right; opacity: .85; }
+  .move-equity { font-family: monospace; min-width: 3.5rem; text-align: right; color: #aaa; }
   /* Position grid */
   .pos-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
   .pos-grid table { width: 100%; border-collapse: collapse; font-size: .82rem; }
@@ -150,8 +155,8 @@
         <div><label>Match length (0=money)</label>
           <input type="number" id="ml-{{ job.job_id }}" value="0" min="0" max="99"
                  oninput="onFormChange('{{ job.job_id }}')"></div>
-        <div><label>Dice (e.g. 31)</label>
-          <input type="text" id="di-{{ job.job_id }}" maxlength="2" placeholder=""
+        <div><label>Dice</label>
+          <input type="text" id="di-{{ job.job_id }}" maxlength="2" placeholder="e.g. 31"
                  oninput="onFormChange('{{ job.job_id }}')"></div>
       </div>
       <label>Cube</label>
@@ -211,7 +216,7 @@
           </select>
         </div>
         <button id="gbtn-{{ job.job_id }}" class="sec"
-                onclick="runGnubg('{{ job.job_id }}')">🎲 Get best moves</button>
+                onclick="runGnubg('{{ job.job_id }}')">🎲 Analyze Position</button>
       </div>
       <div id="gout-{{ job.job_id }}" style="margin-top:.5rem"></div>
       {% endif %}
@@ -549,7 +554,7 @@ async function saveCorrections(jobId) {
 }
 
 async function deleteJob(jobId) {
-  if (!confirm('Delete this history item? This cannot be undone.')) return;
+  if (!confirm('Delete this saved position? This cannot be undone.')) return;
   try {
     const resp = await fetch(`/job/${jobId}`, {method: 'DELETE'});
     if (!resp.ok) {
@@ -683,11 +688,11 @@ function cubeHtml(action, equities, data) {
       const err = e.equity - best;
       const diff = e.rank === 1 ? 'best' : (err >= 0 ? '+' : '') + err.toFixed(3);
       const color = e.rank === 1 ? '' : moveColor(Math.abs(err));
-      h += `<div style="display:flex;gap:.5rem;padding:.25rem 0;border-bottom:1px solid #222;font-size:.85rem${color ? ';color:'+color : ''}">` +
-           `<span style="width:1.2rem;text-align:center">${e.rank}.</span>` +
-           `<span style="flex:1;font-weight:600">${e.action}</span>` +
-           `<span style="font-family:monospace;min-width:3.5rem;text-align:right;opacity:.85">${diff}</span>` +
-           `<span style="font-family:monospace;min-width:3.5rem;text-align:right;color:${color || '#aaa'}">${eq}</span>` +
+      h += `<div class="move-row" style="${color ? 'color:'+color : ''}">` +
+           `<span class="move-rank">${e.rank}.</span>` +
+           `<span class="move-notation">${e.action}</span>` +
+           `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span>` +
+           `<span class="move-equity" style="${color ? 'color:'+color : ';color:#aaa'}">${eq}</span>` +
            `</div>`;
     }
     h += `<div style="margin-top:.5rem"></div>`;
@@ -722,12 +727,12 @@ async function runGnubg(jobId) {
         const err = bestEq - m.equity;
         const color = moveColor(err);
         const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-        html += `<div style="display:flex;gap:.5rem;padding:.25rem 0;border-bottom:1px solid #222;font-size:.85rem;color:${color}">
-          <span style="width:1.2rem;text-align:center">${medal}</span>
-          <span style="flex:1;font-weight:600">${m.notation}</span>
-          <span style="font-family:monospace;min-width:3.5rem;text-align:right;opacity:.85">${diff}</span>
-          <span style="font-family:monospace;min-width:3.5rem;text-align:right${color ? ';color:'+color : ';color:#aaa'}">${eq}</span>
-        </div>`;
+        html += `<div class="move-row" style="color:${color}">` +
+          `<span class="move-rank">${medal}</span>` +
+          `<span class="move-notation">${m.notation}</span>` +
+          `<span class="move-diff" style="color:${color}">${diff}</span>` +
+          `<span class="move-equity" style="${color ? 'color:'+color : 'color:#aaa'}">${eq}</span>` +
+          `</div>`;
       }
       out.innerHTML = html;
     } else if (data.cube_action) {
@@ -739,7 +744,7 @@ async function runGnubg(jobId) {
     out.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
   } finally {
     btn.disabled = false;
-    btn.textContent = '🎲 Get best moves';
+    btn.textContent = '🎲 Analyze Position';
   }
 }
 

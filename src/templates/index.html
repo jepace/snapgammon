@@ -106,18 +106,19 @@
     <label><input type="radio" name="home_corner" value="top-left"> Top-left</label>
   </div>
 </div>
-<div style="margin-top:.5rem;margin-bottom:.75rem">
-  <label>Extra hints for the AI (optional)</label>
-  <input type="text" id="extra_hints" placeholder="e.g. white moves clockwise, it's a starting position">
+<div id="photo-extras">
+  <div style="margin-top:.5rem;margin-bottom:.75rem">
+    <label>Extra hints for the AI (optional)</label>
+    <input type="text" id="extra_hints" placeholder="e.g. white moves clockwise, it's a starting position">
+  </div>
+  {% if cv2_available %}
+  <label class="toggle-label">
+    <input type="checkbox" id="preprocess" checked> Auto-warp board
+  </label>
+  {% else %}
+  <input type="hidden" id="preprocess" value="false">
+  {% endif %}
 </div>
-
-{% if cv2_available %}
-<label class="toggle-label">
-  <input type="checkbox" id="preprocess" checked> Auto-warp board
-</label>
-{% else %}
-<input type="hidden" id="preprocess" value="false">
-{% endif %}
 
 <div id="msg-image"></div>
 
@@ -135,7 +136,7 @@
     <span id="conf-badge" style="font-size:.95rem;font-weight:600"></span>
   </div>
 
-  <h2>Detected position <span style="font-size:.8rem;color:#666;font-weight:normal">— edit to correct</span></h2>
+  <h2>Position</h2>
   <div id="pip-bar" class="pip-bar" style="display:none">
     <span><span id="p1-color-pip">White</span>: <span class="pip-val" id="p1-pips">0</span> pips</span>
     <span id="checker-status"></span>
@@ -149,8 +150,6 @@
 <div id="section-form" style="display:none">
   <hr class="divider">
   <h2>Match details</h2>
-  <p class="caption">Dice and cube are auto-filled from the photo where readable. Adjust if needed, then add score.</p>
-
   <div class="row">
     <div>
       <label>On roll</label>
@@ -186,8 +185,8 @@
     <div>
       <label><input type="checkbox" id="is_crawford"> Crawford game</label>
       {% if not analysis_enabled %}
-      <label style="margin-top:.75rem">Dice rolled (e.g. 31)</label>
-      <input type="text" id="dice_input" maxlength="2" placeholder="" oninput="onFormChange()">
+      <label style="margin-top:.75rem">Dice</label>
+      <input type="text" id="dice_input" maxlength="2" placeholder="e.g. 31" oninput="onFormChange()">
       {% endif %}
     </div>
   </div>
@@ -229,8 +228,8 @@
   <hr class="divider">
   <div style="display:flex;align-items:flex-end;gap:.75rem;margin-bottom:.75rem">
     <div style="flex:1">
-      <label>Dice rolled</label>
-      <input type="text" id="dice_input" maxlength="2" placeholder=""
+      <label>Dice</label>
+      <input type="text" id="dice_input" maxlength="2" placeholder="e.g. 31"
              oninput="onFormChange()" style="margin-bottom:0">
     </div>
     <div>
@@ -242,7 +241,7 @@
       </select>
     </div>
     <button id="gnubg-btn" onclick="runGnubgAnalysis()"
-            style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Get best moves</button>
+            style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Analyze Position</button>
   </div>
   <div id="analysis-content"></div>
 </div>
@@ -290,24 +289,18 @@ function switchTab(name) {
   document.querySelectorAll('.tab-panel').forEach((p, i) => p.classList.toggle('active', names[i] === name));
 }
 
-async function startManual() {
+function startManual() {
   if (boardResult) return;  // already have a position — don't reset
-  setMsg('<span class="spinner"></span>Creating blank position…', 'info');
-  try {
-    const resp = await fetch('/new-manual', {method: 'POST'});
-    const data = await resp.json();
-    if (!resp.ok) { setMsg(data.error || 'Failed', 'error'); return; }
-    currentJobId = data.job_id;
-    boardResult = {
-      board: Object.fromEntries(Array.from({length: 24}, (_, i) => [String(i+1), [0, 0]])),
-      bar: [0, 0], off: [0, 0], confidence: 'manual',
-    };
-    setMsg('');
-    document.getElementById('read-btn').disabled = true;
-    showResult(boardResult);
-  } catch (e) {
-    setMsg('Network error: ' + e.message, 'error');
-  }
+  // Hide photo-only controls
+  document.getElementById('photo-extras').style.display = 'none';
+  document.getElementById('read-btn').style.display = 'none';
+  // Show a blank editable board without creating a job yet.
+  // The job is created lazily on first save (saveCorrections checks for null currentJobId).
+  boardResult = {
+    board: Object.fromEntries(Array.from({length: 24}, (_, i) => [String(i+1), [0, 0]])),
+    bar: [0, 0], off: [0, 0], confidence: 'manual',
+  };
+  showResult(boardResult);
 }
 
 function onFileSelected(input) {
@@ -625,7 +618,14 @@ async function generateIds() {
 }
 
 async function saveCorrections() {
-  if (!boardResult || !currentJobId) return;
+  if (!boardResult) return;
+  // Lazy-create manual job on first save
+  if (!currentJobId) {
+    const r = await fetch('/new-manual', {method: 'POST'});
+    const d = await r.json();
+    if (!r.ok) { const s = document.getElementById('save-status'); s.textContent = d.error || 'Failed to create job'; s.style.color = '#e05c5c'; return; }
+    currentJobId = d.job_id;
+  }
   const status = document.getElementById('save-status');
   const name     = (document.getElementById('pos-name')?.value || '').trim();
   const xgid     = (document.getElementById('xgid-out')?.textContent || '').trim();
@@ -719,7 +719,7 @@ async function runGnubgAnalysis() {
     content.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
   } finally {
     btn.disabled = false;
-    btn.textContent = '🎲 Get best moves';
+    btn.textContent = '🎲 Analyze Position';
   }
 }
 </script>
