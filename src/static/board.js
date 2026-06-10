@@ -28,16 +28,8 @@ function renderBoardSVG(result, opts) {
   const matchLength  = opts.matchLength != null ? opts.matchLength : null;
   const showScore    = myScore !== null || oppScore !== null;
 
-  // Fills for the two players. Use the detected colour name if the browser
-  // recognises it; otherwise fall back to a clear light/dark pair.
-  function fill(name, fallback) {
-    if (!name) return fallback;
-    const s = new Option().style; s.color = '';
-    s.color = name;                       // browser validates the colour string
-    return s.color ? name : fallback;
-  }
-  const P1 = { fill: fill(opts.p1Color, '#efe7d2'), stroke: '#9a8c63' };
-  const P2 = { fill: fill(opts.p2Color, '#2b2b2b'), stroke: '#888' };
+  const P1 = { fill: '#ffffff', stroke: '#aaa',  txt: '#222' };
+  const P2 = { fill: '#1a1a1a', stroke: '#555',  txt: '#fff' };
 
   const PW = 36, PH = 150, BAR = 34, M = 18, CG = 46;
   const SIDE = 32;       // left margin (cube)
@@ -74,7 +66,7 @@ function renderBoardSVG(result, opts) {
   function checkers(cx, count, who, top) {
     if (!count) return '';
     const c = who === 1 ? P1 : P2;
-    const txt = c.fill === '#2b2b2b' ? '#fff' : '#222';
+    const txt = c.txt;
     let s = '';
     const shown = Math.min(count, 5);
     for (let k = 0; k < shown; k++) {
@@ -162,7 +154,7 @@ function renderBoardSVG(result, opts) {
   function offChecker(count, who, atBottom) {
     if (!count) return '';
     const c = who === 1 ? P1 : P2;
-    const txt = c.fill === '#2b2b2b' ? '#fff' : '#222';
+    const txt = c.txt;
     const cy = atBottom ? H - M - R - 2 : M + R + 2;
     return `<circle cx="${sx}" cy="${cy}" r="${R}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.5"/>`
          + `<text x="${sx}" y="${cy + 5}" text-anchor="middle" font-size="13" `
@@ -186,13 +178,13 @@ function renderBoardSVG(result, opts) {
 
   svg += `</svg>`;
 
-  // Legend — colour swatches only (off counts now shown on board)
+  // Legend — colour swatches
   const meTag = (n) => (opts.meIsP1 === undefined ? '' : (n === 1) === opts.meIsP1 ? ' (Me)' : ' (Opp)');
   const sw = (c) => `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;`
                   + `background:${c.fill};border:1px solid ${c.stroke};vertical-align:middle"></span>`;
   const legend = `<div style="font-size:.78rem;color:#aaa;margin-top:.4rem;display:flex;gap:1rem;flex-wrap:wrap">`
-    + `<span>${sw(P1)} ${opts.p1Color || 'Player 1'}${meTag(1)}</span>`
-    + `<span>${sw(P2)} ${opts.p2Color || 'Player 2'}${meTag(2)}</span>`
+    + `<span>${sw(P1)} White${meTag(1)}</span>`
+    + `<span>${sw(P2)} Black${meTag(2)}</span>`
     + `</div>`;
 
   return svg + legend;
