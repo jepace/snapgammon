@@ -28,8 +28,8 @@ from vision.board_analyzer import (
     analyze_board_with_recheck, build_prompt, classify_error,
     claude_result_to_board, validate_result,
 )
-from xgid import generate_xgid
-from gnubg_id import generate_gnubg_id
+from xgid import generate_xgid, decode_xgid, flip_board
+from gnubg_id import generate_gnubg_id, decode_gnubg_id
 
 logging.basicConfig(
     level=logging.INFO,
@@ -648,6 +648,91 @@ def job_image(job_id):
     if not path.exists():
         abort(404)
     return send_file(path, mimetype="image/jpeg")
+
+
+def _board26_to_result(board: list[int]) -> dict:
+    """Convert 26-element board (positive=White) to the UI result dict."""
+    result_board = {}
+    for i in range(1, 25):
+        result_board[str(i)] = [max(0, board[i]), max(0, -board[i])]
+    w_bar = max(0,  board[0])
+    b_bar = max(0, -board[25])
+    w_vis = sum(result_board[str(i)][0] for i in range(1, 25)) + w_bar
+    b_vis = sum(result_board[str(i)][1] for i in range(1, 25)) + b_bar
+    return {
+        "board": result_board,
+        "bar":  [w_bar, b_bar],
+        "off":  [max(0, 15 - w_vis), max(0, 15 - b_vis)],
+        "confidence": "imported",
+    }
+
+
+def _match_to_form(match: dict, on_roll_is_white: bool) -> dict:
+    """Convert decoded match dict to the UI form dict."""
+    co = match.get("cube_owner", 0)  # -1/0/1 relative to on-roll player
+    if co == 0:
+        cube_owner_form = "center"
+    elif co == 1:
+        cube_owner_form = "me" if on_roll_is_white else "opp"
+    else:
+        cube_owner_form = "opp" if on_roll_is_white else "me"
+
+    p1 = match.get("p1_score", 0)   # on-roll player's score
+    p2 = match.get("p2_score", 0)   # opponent's score
+    return {
+        "whos_turn":    "me"  if on_roll_is_white else "opp",
+        "cube_owner":   cube_owner_form,
+        "cube_value":   max(1, match.get("cube_value", 1)),
+        "my_score":     p1 if on_roll_is_white else p2,
+        "opp_score":    p2 if on_roll_is_white else p1,
+        "match_length": match.get("match_length", 0),
+        "dice":         match.get("dice", "00"),
+        "is_crawford":  match.get("is_crawford", False),
+    }
+
+
+@app.route("/decode-id", methods=["POST"])
+def decode_id():
+    """Parse an XGID or GNU BG position string, create a job, return its id."""
+    data = request.get_json(silent=True)
+    id_str = str(data.get("id", "")).strip() if isinstance(data, dict) else ""
+    if not id_str:
+        return jsonify(error="No ID provided"), 400
+
+    try:
+        if id_str.upper().startswith("XGID"):
+            board, match = decode_xgid(id_str)
+            on_roll_is_white = match.get("turn", 1) >= 0
+        else:
+            board, match = decode_gnubg_id(id_str)
+            on_roll_is_white = True  # our encoding convention
+
+        # Convert to White-positive perspective for the UI
+        if not on_roll_is_white:
+            board = flip_board(board)
+
+        result = _board26_to_result(board)
+        form   = _match_to_form(match, on_roll_is_white)
+    except Exception as exc:
+        log.warning("decode-id failed for %r: %s", id_str[:40], exc)
+        return jsonify(error=f"Could not parse ID: {exc}"), 400
+
+    job_id  = str(uuid.uuid4())
+    job_dir = _job_dir(job_id)
+    job_dir.mkdir(parents=True, exist_ok=True)
+    meta = {
+        "job_id": job_id, "status": "done",
+        "created_at": _now(), "provider": "import", "model": "import",
+        "home_corner": "bottom-right", "extra_hints": "",
+        "result": result, "form": form,
+    }
+    (job_dir / "meta.json").write_text(json.dumps(meta, indent=2))
+    with _jobs_lock:
+        _jobs[job_id] = meta.copy()
+        _evict_jobs_locked()
+    _prune_job_dirs()
+    log.info("Imported position from ID, job %s", job_id[:8])
+    return jsonify(job_id=job_id)
 
 
 @app.route("/generate-ids", methods=["POST"])

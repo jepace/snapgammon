@@ -55,6 +55,7 @@
 <div class="tabs">
   <div class="tab active" onclick="switchTab('photo')">📷 Photo</div>
   <div class="tab" onclick="switchTab('manual')">✏️ Manual</div>
+  <div class="tab" onclick="switchTab('import')">📥 Import</div>
   <a class="tab" href="/saved" style="text-decoration:none">📋 Saved</a>
 </div>
 <div id="tab-photo" class="tab-panel active">
@@ -63,6 +64,15 @@
 <div id="tab-manual" class="tab-panel">
   <button onclick="startManual()" style="margin-top:.75rem">✏️ New blank position</button>
   <div id="msg-manual"></div>
+</div>
+<div id="tab-import" class="tab-panel">
+  <div style="margin-top:.75rem">
+    <label>Paste an XGID or GNU Backgammon position ID</label>
+    <input type="text" id="import-id" placeholder="XGID=… or positionID:matchID"
+           onkeydown="if(event.key==='Enter') importId()">
+  </div>
+  <button onclick="importId()" style="margin-top:.5rem">📥 Import Position</button>
+  <div id="msg-import"></div>
 </div>
 
 <div id="photo-only">
@@ -102,10 +112,10 @@ let imageFile = null;
 let pollTimer = null;
 
 function switchTab(name) {
-  const names = ['photo', 'manual'];
+  const names = ['photo', 'manual', 'import'];
   document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', names[i] === name));
   document.querySelectorAll('.tab-panel').forEach((p, i) => p.classList.toggle('active', names[i] === name));
-  document.getElementById('photo-only').style.display = name === 'manual' ? 'none' : '';
+  document.getElementById('photo-only').style.display = name === 'photo' ? '' : 'none';
 }
 
 async function startManual() {
@@ -166,6 +176,24 @@ function startPolling(jobId) {
   setReadBtn('<span class="spinner"></span>AI reading board…', true);
   pollTimer = setInterval(() => pollJob(jobId), 3000);
   pollJob(jobId);
+}
+
+async function importId() {
+  const idStr = (document.getElementById('import-id').value || '').trim();
+  if (!idStr) return;
+  const msgEl = document.getElementById('msg-import');
+  msgEl.innerHTML = '<div class="alert info"><span class="spinner"></span>Importing…</div>';
+  try {
+    const resp = await fetch('/decode-id', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: idStr}),
+    });
+    const data = await resp.json();
+    if (!resp.ok) { msgEl.innerHTML = `<div class="alert error">${data.error || 'Failed'}</div>`; return; }
+    window.location = '/edit/' + data.job_id;
+  } catch (e) {
+    msgEl.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
+  }
 }
 
 async function pollJob(jobId) {

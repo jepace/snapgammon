@@ -75,6 +75,55 @@ def starting_position() -> list[int]:
     return board
 
 
+def decode_xgid(xgid_str: str) -> tuple[list[int], dict]:
+    """Decode an XGID string into a 26-element board and match dict.
+
+    The board is in player-on-roll perspective (positive=on-roll player).
+    match keys: cube_value, cube_owner (-1/0/1), turn (1=White on roll),
+                dice, p1_score, p2_score, is_crawford, match_length.
+    """
+    s = xgid_str.strip()
+    if s.upper().startswith("XGID="):
+        s = s[5:]
+    parts = s.split(":")
+    if len(parts) < 9:
+        raise ValueError(f"XGID needs ≥9 colon-separated fields, got {len(parts)}")
+
+    pos = parts[0]
+    if len(pos) != 26:
+        raise ValueError(f"XGID position string must be 26 chars (got {len(pos)})")
+
+    def decode_char(c: str) -> int:
+        if c == "-": return 0
+        if c.isupper(): return ord(c) - ord("A") + 1
+        if c.islower(): return -(ord(c) - ord("a") + 1)
+        return 0
+
+    def safe_int(val: str, default: int = 0) -> int:
+        try: return int(val)
+        except (ValueError, TypeError): return default
+
+    # char 0 = player bar; char k (1-24) = point (25-k); char 25 = opponent bar
+    board = [0] * 26
+    board[0]  = decode_char(pos[0])
+    for i in range(1, 25):
+        board[i] = decode_char(pos[25 - i])
+    board[25] = decode_char(pos[25])
+
+    raw_cube = safe_int(parts[1], 1)
+    match = {
+        "cube_value":  max(1, raw_cube),
+        "cube_owner":  safe_int(parts[2], 0),
+        "turn":        safe_int(parts[3], 1),
+        "dice":        parts[4] if len(parts[4]) == 2 and parts[4].isdigit() else "00",
+        "p1_score":    safe_int(parts[5], 0) if len(parts) > 5 else 0,
+        "p2_score":    safe_int(parts[6], 0) if len(parts) > 6 else 0,
+        "is_crawford": bool(safe_int(parts[7], 0)) if len(parts) > 7 else False,
+        "match_length": safe_int(parts[8], 0) if len(parts) > 8 else 0,
+    }
+    return board, match
+
+
 def flip_board(board: list[int]) -> list[int]:
     """Swap perspectives: player becomes opponent and vice versa.
 

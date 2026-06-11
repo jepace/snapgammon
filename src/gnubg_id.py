@@ -160,10 +160,118 @@ def match_to_gnubg_match_id(match: dict) -> str:
     return base64.b64encode(raw).decode().rstrip("=")
 
 
-# ── Combined ──────────────────────────────────────────────────────────────────
+# ── Combined encoder ─────────────────────────────────────────────────────────
 
 def generate_gnubg_id(board: list[int], match: dict) -> str:
     """Return the full GNU Backgammon ID string: '<position_id>:<match_id>'."""
     pos_id = board_to_gnubg_position_id(board)
     match_id = match_to_gnubg_match_id(match)
     return f"{pos_id}:{match_id}"
+
+
+# ── Decoders ─────────────────────────────────────────────────────────────────
+
+def _decode_player_40(value: int) -> tuple[int, list[int]]:
+    """Reverse of _encode_player_40.  Returns (bar, pts) where pts[0]=pt1…pts[23]=pt24."""
+    pts = []
+    bit = 0
+    for _ in range(24):
+        count = 0
+        while bit < 40 and (value >> bit) & 1:
+            count += 1
+            bit += 1
+        bit += 1  # skip terminating 0
+        pts.append(count)
+    count = 0
+    while bit < 40 and (value >> bit) & 1:
+        count += 1
+        bit += 1
+    return count, pts  # bar, pts[0..23]
+
+
+def decode_gnubg_position_id(pos_id: str) -> list[int]:
+    """Decode a 14-char GNU BG position ID into a 26-element board.
+
+    Returns board in player-on-roll perspective (positive=on-roll player).
+    """
+    padded = pos_id + "=" * ((4 - len(pos_id) % 4) % 4)
+    raw = base64.b64decode(padded)
+    combined = int.from_bytes(raw, "little")
+
+    p0_bits = (combined >> 40) & ((1 << 40) - 1)  # on-roll player (high 40)
+    p1_bits =  combined        & ((1 << 40) - 1)  # opponent (low 40)
+
+    p0_bar, p0_pts = _decode_player_40(p0_bits)
+    p1_bar, p1_pts = _decode_player_40(p1_bits)
+
+    # p1's own point i = p0's point (25-i), so p1's checkers at p0's point j
+    # = p1_pts[(25-j)-1] = p1_pts[24-j]
+    board = [0] * 26
+    board[0]  = p0_bar
+    board[25] = -p1_bar
+    for j in range(1, 25):
+        board[j] = p0_pts[j - 1] - p1_pts[24 - j]
+    return board
+
+
+def decode_gnubg_match_id(match_id: str) -> dict:
+    """Decode a 12-char GNU BG match ID.
+
+    Returns: cube_value, cube_owner (-1/0/1 relative to on-roll player),
+    dice, p1_score (on-roll), p2_score (opponent), is_crawford, match_length.
+    """
+    padded = match_id + "=" * ((4 - len(match_id) % 4) % 4)
+    bits = int.from_bytes(base64.b64decode(padded), "little")
+
+    def get(start: int, length: int) -> int:
+        return (bits >> start) & ((1 << length) - 1)
+
+    cube_log2       = get(0,  4)
+    cube_owner_bits = get(4,  2)
+    crawford        = get(7,  1)
+    die1            = get(15, 3)
+    die2            = get(18, 3)
+    match_length    = get(21, 15)
+    p0_score        = get(36, 15)  # on-roll player's score
+    p1_score_raw    = get(51, 15)  # opponent's score
+
+    # 11=centered, 01=player1(on-roll) owns, 00=player0(opponent) owns
+    if cube_owner_bits == 0b11:
+        cube_owner = 0
+    elif cube_owner_bits == 0b01:
+        cube_owner = 1    # on-roll player owns
+    else:
+        cube_owner = -1   # opponent owns
+
+    return {
+        "cube_value":   1 << cube_log2,
+        "cube_owner":   cube_owner,
+        "dice":         f"{die1}{die2}" if die1 and die2 else "00",
+        "p1_score":     p0_score,
+        "p2_score":     p1_score_raw,
+        "is_crawford":  bool(crawford),
+        "match_length": match_length,
+    }
+
+
+def decode_gnubg_id(gnubg_id_str: str) -> tuple[list[int], dict]:
+    """Decode a full GNU BG ID string ('posid:matchid' or just 'posid').
+
+    Returns (board, match) in player-on-roll perspective.
+    match.turn is always 1 (on-roll player is White by our encoding convention).
+    """
+    parts = gnubg_id_str.strip().split(":")
+    pos_id = parts[0]
+    if len(pos_id) != 14:
+        raise ValueError(f"GNU BG position ID must be 14 chars (got {len(pos_id)})")
+
+    board = decode_gnubg_position_id(pos_id)
+
+    if len(parts) >= 2 and len(parts[1]) == 12:
+        match = decode_gnubg_match_id(parts[1])
+    else:
+        match = {"cube_value": 1, "cube_owner": 0, "dice": "00",
+                 "p1_score": 0, "p2_score": 0, "is_crawford": False, "match_length": 0}
+
+    match["turn"] = 1  # on-roll player is always White in our encoding
+    return board, match
