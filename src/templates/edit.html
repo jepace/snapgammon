@@ -77,7 +77,10 @@
     </span>
   </div>
   <hr class="divider">
-  <h2>Position</h2>
+  <div style="display:flex;align-items:center;justify-content:space-between;margin:1.25rem 0 .5rem">
+    <h2 style="margin:0">Position</h2>
+    <button class="sec" onclick="flipBoard()" style="width:auto;padding:.35rem .9rem;margin:0;font-size:.85rem">🔄 Flip Board</button>
+  </div>
   <div id="pip-bar" class="pip-bar" style="display:none">
     <span><span id="p1-color-pip">White</span>: <span class="pip-val" id="p1-pips">0</span> pips</span>
     <span id="checker-status"></span>
@@ -424,6 +427,34 @@ function updatePipCounts() {
     gbtn.disabled = !valid;
     gbtn.title = valid ? '' : 'Fix the position (checker counts) before analyzing';
   }
+}
+
+function flipBoard() {
+  const newBoard = {};
+  for (let i = 1; i <= 24; i++) {
+    const [w, b] = boardResult.board[String(25 - i)] || [0, 0];
+    newBoard[String(i)] = [b, w];
+  }
+  boardResult.board = newBoard;
+  const [wb, bb] = boardResult.bar || [0, 0];
+  boardResult.bar = [bb, wb];
+  const [wo, bo] = boardResult.off || [0, 0];
+  boardResult.off = [bo, wo];
+
+  const turnEl = document.querySelector('input[name=whos_turn]:checked');
+  if (turnEl) {
+    const newTurn = turnEl.value === 'me' ? 'opp' : 'me';
+    const el = document.querySelector(`input[name=whos_turn][value="${newTurn}"]`);
+    if (el) el.checked = true;
+  }
+  const coEl = document.querySelector('input[name=cube_owner]:checked');
+  if (coEl && coEl.value !== 'center') {
+    const newCo = coEl.value === 'me' ? 'opp' : 'me';
+    const el = document.querySelector(`input[name=cube_owner][value="${newCo}"]`);
+    if (el) el.checked = true;
+  }
+  renderPositionGrid(boardResult);
+  generateIds();
 }
 
 function onCubeOwnerChange(el) {
