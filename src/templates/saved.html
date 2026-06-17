@@ -109,6 +109,10 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     } catch(e) { /* leave blank if parse fails */ }
   });
+  try {
+    const saved = localStorage.getItem('snapgammon-sort');
+    if (saved) sortJobs(saved, false);
+  } catch(e) {}
 });
 
 async function deleteJob(jobId) {
@@ -185,7 +189,7 @@ async function rerun(jobId) {
   }
 }
 
-function sortJobs(by) {
+function sortJobs(by, save = true) {
   const list = document.getElementById('job-list');
   if (!list) return;
   const cards = Array.from(list.querySelectorAll('.job'));
@@ -203,6 +207,7 @@ function sortJobs(by) {
   document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
   const active = document.getElementById('sort-' + by);
   if (active) active.classList.add('active');
+  if (save) try { localStorage.setItem('snapgammon-sort', by); } catch(e) {}
 }
 
 function pollRerun(origJobId, newJobId) {
