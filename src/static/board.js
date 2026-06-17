@@ -124,8 +124,8 @@ function renderBoardSVG(result, opts) {
   if (diceStr && /^\d\d$/.test(diceStr)) {
     const d1 = parseInt(diceStr[0]), d2 = parseInt(diceStr[1]);
     const DS = 22, pip = 3, gap = 6;
-    // "me" rolls in left half (home board, pts 1-6); "opp" in right half
-    const diceRight = diceOwner !== 'me';
+    // "me" rolls on the right; "opp" on the left
+    const diceRight = diceOwner === 'me';
     const halfLeft  = diceRight ? (colX(6))          : colX(0);
     const halfRight = diceRight ? (colX(11) + PW)    : (colX(5) + PW);
     const midX      = (halfLeft + halfRight) / 2;
