@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #e8e8e8; max-width: 680px; margin: 0 auto; padding: 1rem; }
+  body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #e8e8e8; max-width: 1120px; margin: 0 auto; padding: 1rem; }
   h1 { font-size: 1.8rem; margin: 1rem 0 .25rem; }
   h2 { font-size: 1.1rem; margin: 1.25rem 0 .5rem; color: #aaa; }
   .caption { font-size: .85rem; color: #888; margin-bottom: 1rem; }
@@ -63,12 +63,24 @@
   .move-row[data-notation] { cursor: pointer; border-radius: 4px; }
   .move-row[data-notation]:hover { background: rgba(255,255,255,0.04); }
   .move-row.move-selected { outline: 1px solid #ffc830; border-radius: 4px; background: rgba(255,200,48,0.06); }
+  /* ── Two-column layout ── */
+  .page-cols { display: grid; grid-template-columns: minmax(0,600px) minmax(0,440px); gap: 0 2rem; align-items: start; }
+  .col-analysis { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; padding-bottom: 1rem; }
+  @media (max-width: 800px) {
+    .page-cols { grid-template-columns: 1fr; }
+    .col-analysis { position: static; max-height: none; }
+  }
 </style>
 </head>
 <body>
 
 <nav><a href="/saved">← Saved</a></nav>
 <h1>🎲 Snapgammon</h1>
+
+<div class="page-cols">
+
+<!-- Left column: board + editor -->
+<div class="col-main">
 
 <!-- Position (editable) -->
 <div id="section-position" style="display:none">
@@ -175,10 +187,12 @@
   <div id="save-status" style="font-size:.85rem;margin-top:.3rem"></div>
 </div>
 
-<!-- gnubg analysis -->
+</div><!-- .col-main -->
+
+<!-- Right column: analysis (sticky) -->
 {% if analysis_enabled %}
+<div class="col-analysis">
 <div id="section-analysis" style="display:none">
-  <hr class="divider">
   <div style="display:flex;align-items:flex-end;gap:.75rem;margin-bottom:.75rem">
     <div style="flex:1">
       <label>Dice</label>
@@ -194,11 +208,14 @@
       </select>
     </div>
     <button id="gnubg-btn" onclick="runGnubgAnalysis()"
-            style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Analyze Position</button>
+            style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Analyze</button>
   </div>
   <div id="analysis-content"></div>
 </div>
+</div><!-- .col-analysis -->
 {% endif %}
+
+</div><!-- .page-cols -->
 
 <script src="{{ url_for('static', filename='board.js') }}"></script>
 <script>
