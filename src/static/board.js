@@ -99,10 +99,31 @@ function renderBoardSVG(result, opts) {
     svg += `<text x="${xc}" y="${11}" text-anchor="middle" font-size="9" fill="#7fae9c">${tp}</text>`;
   }
 
-  // Bar checkers
+  // Bar checkers — stack outward from the center gutter so they're visually
+  // distinct from point 6/7 checkers at the board edges.
   const barX = SIDE + M + 6 * PW + BAR / 2;
-  svg += checkers(barX, bar[0] || 0, 1, false);
-  svg += checkers(barX, bar[1] || 0, 2, true);
+  function barCheckers(cx, count, who, fromTop) {
+    if (!count) return '';
+    const c = who === 1 ? P1 : P2;
+    let s = '';
+    const shown = Math.min(count, 5);
+    for (let k = 0; k < shown; k++) {
+      const cy = fromTop
+        ? (M + PH - R - 2 - k * STEP)
+        : (M + PH + CG + R + 2 + k * STEP);
+      s += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.5"/>`;
+    }
+    if (count > 5) {
+      const cy = fromTop
+        ? (M + PH - R - 2 - (shown - 1) * STEP)
+        : (M + PH + CG + R + 2 + (shown - 1) * STEP);
+      s += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="13" `
+         + `font-family="sans-serif" font-weight="700" fill="${c.txt}">${count}</text>`;
+    }
+    return s;
+  }
+  svg += barCheckers(barX, bar[0] || 0, 1, false);  // P1 (me)  — below gutter
+  svg += barCheckers(barX, bar[1] || 0, 2, true);   // P2 (opp) — above gutter
 
   // ── Cube (right margin) ───────────────────────────────────────────────────
   {
