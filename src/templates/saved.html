@@ -52,7 +52,6 @@
 <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;font-size:.85rem;color:#888">
   <span>Sort:</span>
   <button class="sec sort-btn active" id="sort-newest" onclick="sortJobs('newest')" style="padding:.25rem .7rem;font-size:.8rem">Newest</button>
-  <button class="sec sort-btn" id="sort-modified" onclick="sortJobs('modified')" style="padding:.25rem .7rem;font-size:.8rem">Modified</button>
   <button class="sec sort-btn" id="sort-name" onclick="sortJobs('name')" style="padding:.25rem .7rem;font-size:.8rem">Name A–Z</button>
 </div>
 {% endif %}
@@ -76,10 +75,7 @@
   {% endif %}
   <div class="job-info">
     {% if job.name %}<div class="job-name">{{ job.name }}</div>{% endif %}
-    <div class="job-date">{{ job.created_at[:16].replace('T',' ') }}
-      {% if job.provider != 'manual' %} · {{ job.provider }}/{{ job.model }}{% else %} · ✏️ manual{% endif %}
-      {% if job.corrected %} · ✎ corrected{% endif %}
-    </div>
+    <div class="job-date">{{ (job.corrected_at or job.created_at or '')[:16].replace('T',' ') }}</div>
     {% if job.notes %}<div class="job-notes">{{ job.notes }}</div>{% endif %}
     <div class="job-actions">
       <a class="btn" href="/edit/{{ job.job_id }}">Edit</a>
@@ -214,9 +210,8 @@ function sortJobs(by) {
       const nb = b.dataset.name || '￿';
       return na === nb ? 0 : na < nb ? -1 : 1;
     }
-    const key = by === 'modified' ? 'modified' : 'created';
-    const da = a.dataset[key] || '';
-    const db = b.dataset[key] || '';
+    const da = a.dataset.modified || '';
+    const db = b.dataset.modified || '';
     return da === db ? 0 : da > db ? -1 : 1;
   });
   cards.forEach(c => list.appendChild(c));

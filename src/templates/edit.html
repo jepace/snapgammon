@@ -72,8 +72,7 @@
   <div class="conf-row">
     <span id="conf-badge" style="font-size:.95rem;font-weight:600"></span>
     <span style="font-size:.8rem;color:#555">
-      {% if job.provider == 'manual' %}✏️ manual entry{% else %}{{ job.provider }}/{{ job.model }}{% endif %}
-      {% if job.corrected %} · ✎ corrected{% endif %}
+      {% if job.provider == 'manual' or job.provider == 'import' %}✏️ manual entry{% else %}{{ job.provider }}/{{ job.model }}{% endif %}
     </span>
   </div>
   <hr class="divider">
