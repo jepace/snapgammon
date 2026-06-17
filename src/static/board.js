@@ -185,6 +185,29 @@ function renderBoardSVG(result, opts) {
   svg += offChecker(off[0] || 0, 1, true);   // P1 (me)  bottom-left
   svg += offChecker(off[1] || 0, 2, false);  // P2 (opp) top-left
 
+  // ── Move arrows (arched paths in center gutter) ───────────────────────────
+  if (opts.arrows && opts.arrows.length) {
+    const gY = M + PH + CG / 2;
+    const ac = '#ffc830';
+    function ptX(pt) {
+      if (pt === 'bar') return barX;
+      if (pt === 'off') return sx;
+      const n = +pt;
+      const bi = bottomOrder.indexOf(n); if (bi >= 0) return colX(bi) + PW / 2;
+      const ti = topOrder.indexOf(n);   if (ti >= 0) return colX(ti) + PW / 2;
+      return null;
+    }
+    svg += `<defs><marker id="ah" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">`
+         + `<polygon points="0 0,8 3,0 6" fill="${ac}"/></marker></defs>`;
+    for (const {from, to} of opts.arrows) {
+      const fx = ptX(from), tx = ptX(to);
+      if (fx == null || tx == null) continue;
+      const cpY = gY - Math.min(Math.abs(fx - tx) * 0.4, CG * 0.42);
+      svg += `<path d="M${fx},${gY} Q${(fx + tx) / 2},${cpY} ${tx},${gY}" `
+           + `stroke="${ac}" stroke-width="2.5" fill="none" opacity="0.9" marker-end="url(#ah)"/>`;
+    }
+  }
+
   // ── Scores (left margin) ──────────────────────────────────────────────────
   if (showScore) {
     const matchTxt = matchLength > 0 ? `/${matchLength}` : (matchLength === 0 ? '/∞' : '');

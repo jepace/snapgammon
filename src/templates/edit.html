@@ -60,6 +60,9 @@
   .pip-val { font-family: monospace; font-weight: 700; font-size: 1.15rem; color: #fff; }
   .checker-warn { font-size: .75rem; color: #ff9944; margin-left: .5rem; }
   .checker-ok   { font-size: .75rem; color: #4dcc80; margin-left: .5rem; }
+  .move-row[data-notation] { cursor: pointer; border-radius: 4px; }
+  .move-row[data-notation]:hover { background: rgba(255,255,255,0.04); }
+  .move-row.move-selected { outline: 1px solid #ffc830; border-radius: 4px; background: rgba(255,200,48,0.06); }
 </style>
 </head>
 <body>
@@ -217,6 +220,10 @@ document.addEventListener('DOMContentLoaded', () => {
   {% if job.analysis %}
   renderCachedAnalysis({{ job.analysis | tojson }});
   {% endif %}
+  document.getElementById('analysis-content')?.addEventListener('click', e => {
+    const row = e.target.closest('[data-notation]');
+    if (row) onMoveClick(row);
+  });
 });
 
 function applyForm(f) {
@@ -371,7 +378,7 @@ function onPositionEdit(e) {
   else if (pt === 'off') boardResult.off[pl] = val;
   else boardResult.board[pt][pl] = val;
   updatePipCounts();
-  renderBoard();
+  _clearMoveSelection();
   generateIds();
 }
 
@@ -428,6 +435,92 @@ function updatePipCounts() {
   }
 }
 
+// ── Move preview (click analysis row to show resulting position + arrows) ────
+
+function parseNotation(s) {
+  const moves = [];
+  for (const part of (s || '').trim().split(/\s+/)) {
+    const clean = part.replace(/\*/g, '');
+    const mMult = clean.match(/^(.+)\((\d+)\)$/);
+    const seg = mMult ? mMult[1] : clean;
+    const mult = mMult ? parseInt(mMult[2]) : 1;
+    const slash = seg.indexOf('/');
+    if (slash < 0) continue;
+    const fromS = seg.slice(0, slash).toLowerCase();
+    const toS   = seg.slice(slash + 1).toLowerCase();
+    const from  = fromS === 'bar' ? 'bar' : parseInt(fromS);
+    const to    = toS   === 'off' ? 'off' : parseInt(toS);
+    if (from !== 'bar' && isNaN(from)) continue;
+    if (to   !== 'off' && isNaN(to))   continue;
+    for (let i = 0; i < mult; i++) moves.push({from, to, hit: part.includes('*')});
+  }
+  return moves;
+}
+
+function applyMovesToBoard(orig, moves) {
+  const r = {
+    confidence: orig.confidence,
+    bar:   [...(orig.bar  || [0, 0])],
+    off:   [...(orig.off  || [0, 0])],
+    board: {},
+  };
+  for (let i = 1; i <= 24; i++) r.board[String(i)] = [...(orig.board[String(i)] || [0, 0])];
+  for (const {from, to, hit} of moves) {
+    if (from === 'bar') { r.bar[0] = Math.max(0, r.bar[0] - 1); }
+    else { const s = r.board[String(from)]; if (s) s[0] = Math.max(0, s[0] - 1); }
+    if (hit && to !== 'off') {
+      const d = r.board[String(to)];
+      if (d && d[1] === 1) { d[1] = 0; r.bar[1]++; }
+    }
+    if (to === 'off') { r.off[0]++; }
+    else { const d = r.board[String(to)]; if (d) d[0]++; }
+  }
+  return r;
+}
+
+let _selectedMoveRow = null;
+
+function _renderBoardOnly(result, arrows) {
+  const el = document.getElementById('board-display');
+  if (!el || !result) return;
+  const wt  = document.querySelector('input[name=whos_turn]:checked')?.value || 'me';
+  const cr  = document.getElementById('is_crawford')?.checked;
+  const cv  = parseInt(document.querySelector('input[name=cube_value]:checked')?.value || '1');
+  const co  = cr || cv === 1 ? 'center' : (document.querySelector('input[name=cube_owner]:checked')?.value || 'center');
+  const dic = (document.getElementById('dice_input')?.value || '').trim();
+  el.innerHTML = renderBoardSVG(result, {
+    meIsP1: true, crawford: cr, cubeValue: cv, cubeOwner: co,
+    dice: dic, diceOwner: wt,
+    myScore:    parseInt(document.getElementById('my_score')?.value)    || 0,
+    oppScore:   parseInt(document.getElementById('opp_score')?.value)   || 0,
+    matchLength:parseInt(document.getElementById('match_length')?.value)|| 0,
+    arrows,
+  });
+}
+
+function onMoveClick(row) {
+  const notation = row.dataset.notation;
+  if (!notation) return;
+  if (_selectedMoveRow === row) {
+    row.classList.remove('move-selected');
+    _selectedMoveRow = null;
+    _renderBoardOnly(boardResult, []);
+    return;
+  }
+  if (_selectedMoveRow) _selectedMoveRow.classList.remove('move-selected');
+  _selectedMoveRow = row;
+  row.classList.add('move-selected');
+  const moves = parseNotation(notation);
+  const after = applyMovesToBoard(boardResult, moves);
+  const arrows = moves.filter(m => m.to !== 'off').map(({from, to}) => ({from, to}));
+  _renderBoardOnly(after, arrows);
+}
+
+function _clearMoveSelection() {
+  if (_selectedMoveRow) { _selectedMoveRow.classList.remove('move-selected'); _selectedMoveRow = null; }
+  _renderBoardOnly(boardResult, []);
+}
+
 function flipBoard() {
   const newBoard = {};
   for (let i = 1; i <= 24; i++) {
@@ -473,7 +566,7 @@ function moveRowHtml(medal, notation, diff, eq, color, probs) {
   const probHtml = probLine
     ? `<div style="width:100%;padding-left:2.1rem;font-size:.78rem;color:#777;font-family:monospace;margin-top:.1rem">${probLine}</div>`
     : '';
-  return `<div class="move-row" style="flex-wrap:wrap;${color ? 'color:'+color : ''}">` +
+  return `<div class="move-row" data-notation="${notation}" style="flex-wrap:wrap;${color ? 'color:'+color : ''}">` +
     `<span class="move-rank">${medal}</span> ` +
     `<span class="move-notation">${notation}</span> ` +
     `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span> ` +
@@ -491,7 +584,7 @@ function onCubeOwnerChange(el) {
 }
 
 function onFormChange() {
-  if (boardResult) { renderBoard(); generateIds(); }
+  if (boardResult) { _clearMoveSelection(); generateIds(); }
 }
 
 function formPayload(includeAnalysis = false) {
@@ -637,6 +730,7 @@ async function runGnubgAnalysis() {
   if (!boardResult) return;
   const btn = document.getElementById('gnubg-btn');
   const content = document.getElementById('analysis-content');
+  _selectedMoveRow = null;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span>Asking gnubg…';
   content.innerHTML = '';
