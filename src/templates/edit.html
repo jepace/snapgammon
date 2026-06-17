@@ -549,9 +549,9 @@ function cubeHtml(action, equities, data) {
       const diff = e.rank === 1 ? 'best' : (err >= 0 ? '+' : '') + err.toFixed(3);
       const color = e.rank === 1 ? '' : moveColor(Math.abs(err));
       h += `<div class="move-row" style="${color ? 'color:'+color : ''}">` +
-           `<span class="move-rank">${e.rank}.</span>` +
-           `<span class="move-notation">${e.action}</span>` +
-           `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span>` +
+           `<span class="move-rank">${e.rank}.</span> ` +
+           `<span class="move-notation">${e.action}</span> ` +
+           `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span> ` +
            `<span class="move-equity" style="${color ? 'color:'+color : ';color:#aaa'}">${eq}</span>` +
            `</div>`;
     }
@@ -581,7 +581,7 @@ function renderCachedAnalysis(a) {
       const err = bestEq - m.equity;
       const color = moveColor(err);
       const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-      html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-diff" style="color:${color}">${diff}</span><span class="move-equity" style="color:${color}">${eq}</span></div>`;
+      html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span> <span class="move-notation">${m.notation}</span> <span class="move-diff" style="color:${color}">${diff}</span> <span class="move-equity" style="color:${color}">${eq}</span></div>`;
     }
   } else if (a.cube_action) {
     html += cubeHtml(a.cube_action, a.cube_equities || [], a);
@@ -639,7 +639,7 @@ async function runGnubgAnalysis() {
         const err = bestEq - m.equity;
         const color = moveColor(err);
         const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-        html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span><span class="move-notation">${m.notation}</span><span class="move-diff" style="color:${color}">${diff}</span><span class="move-equity" style="color:${color}">${eq}</span></div>`;
+        html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span> <span class="move-notation">${m.notation}</span> <span class="move-diff" style="color:${color}">${diff}</span> <span class="move-equity" style="color:${color}">${eq}</span></div>`;
       }
       content.innerHTML = html;
       persistAnalysis(data);
