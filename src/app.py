@@ -810,7 +810,8 @@ def generate_ids():
                     analysis = engine.analyze(gnubg_id, plies=plies)
                     log.info("gnubg returned %d moves", len(analysis.moves))
                     response["moves"] = [
-                        {"rank": m.rank, "notation": m.notation, "equity": m.equity}
+                        {"rank": m.rank, "notation": m.notation,
+                         "equity": m.equity, "probabilities": m.probabilities}
                         for m in analysis.moves[:5]
                     ]
                     response["cube_action"] = analysis.cube_action

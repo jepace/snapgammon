@@ -457,6 +457,32 @@ function flipBoard() {
   generateIds();
 }
 
+function formatProbs(probStr) {
+  if (!probStr) return '';
+  const clean = probStr.replace(/\s*(CL|MWC)\s*$/, '').trim();
+  const halves = clean.split(/\s*-\s*/);
+  if (halves.length !== 2) return '';
+  const p = halves[0].trim().split(/\s+/).map(Number);
+  const o = halves[1].trim().split(/\s+/).map(Number);
+  if (p.length !== 3 || o.length !== 3) return '';
+  const pct = n => (n * 100).toFixed(1) + '%';
+  return `P: ${pct(p[0])} G ${pct(p[1])} BG ${pct(p[2])}  O: ${pct(o[0])} G ${pct(o[1])} BG ${pct(o[2])}`;
+}
+
+function moveRowHtml(medal, notation, diff, eq, color, probs) {
+  const probLine = formatProbs(probs || '');
+  const probHtml = probLine
+    ? `<div style="width:100%;padding-left:2.1rem;font-size:.78rem;color:#777;font-family:monospace;margin-top:.1rem">${probLine}</div>`
+    : '';
+  return `<div class="move-row" style="flex-wrap:wrap;${color ? 'color:'+color : ''}">` +
+    `<span class="move-rank">${medal}</span> ` +
+    `<span class="move-notation">${notation}</span> ` +
+    `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span> ` +
+    `<span class="move-equity" style="${color ? 'color:'+color : ''}">${eq}</span>` +
+    probHtml +
+    `</div>`;
+}
+
 function onCubeOwnerChange(el) {
   if (el.value === 'center') {
     const v1 = document.querySelector('input[name=cube_value][value="1"]');
@@ -548,12 +574,7 @@ function cubeHtml(action, equities, data) {
       const err = e.equity - best;
       const diff = e.rank === 1 ? 'best' : (err >= 0 ? '+' : '') + err.toFixed(3);
       const color = e.rank === 1 ? '' : moveColor(Math.abs(err));
-      h += `<div class="move-row" style="${color ? 'color:'+color : ''}">` +
-           `<span class="move-rank">${e.rank}.</span> ` +
-           `<span class="move-notation">${e.action}</span> ` +
-           `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span> ` +
-           `<span class="move-equity" style="${color ? 'color:'+color : ';color:#aaa'}">${eq}</span>` +
-           `</div>`;
+      h += moveRowHtml(e.rank + '.', e.action, diff, eq, color, '');
     }
     h += `<div style="margin-top:.5rem"></div>`;
   }
@@ -581,7 +602,7 @@ function renderCachedAnalysis(a) {
       const err = bestEq - m.equity;
       const color = moveColor(err);
       const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-      html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span> <span class="move-notation">${m.notation}</span> <span class="move-diff" style="color:${color}">${diff}</span> <span class="move-equity" style="color:${color}">${eq}</span></div>`;
+      html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities);
     }
   } else if (a.cube_action) {
     html += cubeHtml(a.cube_action, a.cube_equities || [], a);
@@ -639,7 +660,7 @@ async function runGnubgAnalysis() {
         const err = bestEq - m.equity;
         const color = moveColor(err);
         const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-        html += `<div class="move-row" style="color:${color}"><span class="move-rank">${medal}</span> <span class="move-notation">${m.notation}</span> <span class="move-diff" style="color:${color}">${diff}</span> <span class="move-equity" style="color:${color}">${eq}</span></div>`;
+        html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities);
       }
       content.innerHTML = html;
       persistAnalysis(data);
