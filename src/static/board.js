@@ -213,8 +213,8 @@ function renderBoardSVG(result, opts) {
       const hf = ptHalf(from), ht = ptHalf(to);
       const arch = Math.min(Math.abs(fx - tx) * 0.4, CG * 0.42);
       let cpY;
-      if (hf === ht && hf === 'bottom') cpY = gY + arch;  // bottom pane: arch downward
-      else if (hf === ht && hf === 'top') cpY = gY - arch; // top pane: arch upward
+      if (hf === ht && hf === 'bottom') cpY = gY - arch;  // bottom pane: arch upward (away from bottom)
+      else if (hf === ht && hf === 'top') cpY = gY + arch; // top pane: arch downward (away from top)
       else cpY = gY;                                        // cross-half: straight
       svg += `<path d="M${fx},${gY} Q${(fx + tx) / 2},${cpY} ${tx},${gY}" `
            + `stroke="${ac}" stroke-width="2.5" fill="none" opacity="0.9" marker-end="url(#ah)"/>`;
