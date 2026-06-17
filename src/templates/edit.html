@@ -98,15 +98,15 @@
     <div>
       <label>On roll</label>
       <div class="radio-group">
-        <label><input type="radio" name="whos_turn" value="me" checked onchange="renderBoard()"> White</label>
-        <label><input type="radio" name="whos_turn" value="opp" onchange="renderBoard()"> Black</label>
+        <label><input type="radio" name="whos_turn" value="me" checked onchange="renderBoard()"> Black</label>
+        <label><input type="radio" name="whos_turn" value="opp" onchange="renderBoard()"> White</label>
       </div>
     </div>
   </div>
 
   <div class="row3">
-    <div><label>White score</label><input type="number" id="my_score" min="0" max="50" value="0"></div>
-    <div><label>Black score</label><input type="number" id="opp_score" min="0" max="50" value="0"></div>
+    <div><label>Black score</label><input type="number" id="my_score" min="0" max="50" value="0"></div>
+    <div><label>White score</label><input type="number" id="opp_score" min="0" max="50" value="0"></div>
     <div><label>Match length (0=money)</label><input type="number" id="match_length" min="0" max="99" value="0"></div>
   </div>
 
@@ -122,8 +122,8 @@
       <label>Cube owned by</label>
       <div class="radio-group">
         <label><input type="radio" name="cube_owner" value="center" checked onchange="onCubeOwnerChange(this)"> Center</label>
-        <label><input type="radio" name="cube_owner" value="me" onchange="onCubeOwnerChange(this)"> White</label>
-        <label><input type="radio" name="cube_owner" value="opp" onchange="onCubeOwnerChange(this)"> Black</label>
+        <label><input type="radio" name="cube_owner" value="me" onchange="onCubeOwnerChange(this)"> Black</label>
+        <label><input type="radio" name="cube_owner" value="opp" onchange="onCubeOwnerChange(this)"> White</label>
       </div>
     </div>
     <div>
@@ -268,8 +268,8 @@ function showResult(result) {
   const conf = result.confidence || '?';
   const icon = {high: '🟢', medium: '🟡', low: '🔴'}[conf] || '⚪';
   document.getElementById('conf-badge').textContent = `${icon} ${conf}`;
-  document.getElementById('p1-color-pip').textContent = 'White';
-  document.getElementById('p2-color-pip').textContent = 'Black';
+  document.getElementById('p1-color-pip').textContent = 'Black';
+  document.getElementById('p2-color-pip').textContent = 'White';
 
   // Auto-fill dice from result if model read them (will be overridden by applyForm)
   if (result.dice && /^\d\d$/.test(result.dice)) {
@@ -299,8 +299,8 @@ function showResult(result) {
 }
 
 function renderPositionGrid(result) {
-  const p1 = 'White';
-  const p2 = 'Black';
+  const p1 = 'Black';
+  const p2 = 'White';
 
   function row(label, pt, c1, c2) {
     function stepper(pl, val) {

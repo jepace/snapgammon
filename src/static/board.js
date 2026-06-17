@@ -29,8 +29,8 @@ function renderBoardSVG(result, opts) {
   const matchLength  = opts.matchLength != null ? opts.matchLength : null;
   const showScore    = myScore !== null || oppScore !== null;
 
-  const P1 = { fill: '#ffffff', stroke: '#aaa',  txt: '#222' };
-  const P2 = { fill: '#1a1a1a', stroke: '#555',  txt: '#fff' };
+  const P1 = { fill: '#1a1a1a', stroke: '#555',  txt: '#fff' };  // me  = dark/black
+  const P2 = { fill: '#ffffff', stroke: '#aaa',  txt: '#222' };  // opp = light/white
 
   const PW = 36, PH = 150, BAR = 34, M = 18, CG = 46;
   const SIDE  = showScore ? 52 : 36;  // left margin  (off-checker / scores)
@@ -184,8 +184,8 @@ function renderBoardSVG(result, opts) {
   const sw = (c) => `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;`
                   + `background:${c.fill};border:1px solid ${c.stroke};vertical-align:middle"></span>`;
   const legend = `<div style="font-size:.78rem;color:#aaa;margin-top:.4rem;display:flex;gap:1rem;flex-wrap:wrap">`
-    + `<span>${sw(P1)} White${meTag(1)}</span>`
-    + `<span>${sw(P2)} Black${meTag(2)}</span>`
+    + `<span>${sw(P1)} Black${meTag(1)}</span>`
+    + `<span>${sw(P2)} White${meTag(2)}</span>`
     + `</div>`;
 
   return svg + legend;
