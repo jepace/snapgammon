@@ -237,10 +237,7 @@ function renderBoardSVG(result, opts) {
       if (to === 'off') continue;
       const [fx, fy] = srcXY(from);
       const [tx, ty] = dstXY(to);
-      const dx = tx - fx, dy = ty - fy, len = Math.sqrt(dx * dx + dy * dy) || 1;
-      // Shorten both ends so the line runs checker-edge to checker-edge
-      const ox = dx / len * (R + 1), oy = dy / len * (R + 1);
-      svg += `<line x1="${fx + ox}" y1="${fy + oy}" x2="${tx - ox}" y2="${ty - oy}" `
+      svg += `<line x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" `
            + `stroke="${ac}" stroke-width="2.5" opacity="0.9" marker-end="url(#ah)"/>`;
     }
   }
