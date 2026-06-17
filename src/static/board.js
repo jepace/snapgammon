@@ -185,34 +185,62 @@ function renderBoardSVG(result, opts) {
   svg += offChecker(off[0] || 0, 1, true);   // P1 (me)  bottom-left
   svg += offChecker(off[1] || 0, 2, false);  // P2 (opp) top-left
 
-  // ── Move arrows (straight lines between checker centres, BG Galaxy style) ───
+  // ── Move arrows: exact checker-centre to exact landing-centre ───────────────
   if (opts.arrows && opts.arrows.length) {
-    const topY    = M + PH / 2;           // mid-height of top board half
-    const botY    = M + PH + CG + PH / 2; // mid-height of bottom board half
-    const barTopY = M + PH * 0.75;        // bar checker sits in upper half of gutter area
-    const barBotY = M + PH + CG * 0.25;   // bar checker sits in lower half of gutter area
-    const offY    = botY;                  // off-checker is beside bottom half
     const ac = '#ffc830';
-    function ptXY(pt, isFrom) {
-      if (pt === 'bar') return [barX, isFrom ? barBotY : barTopY];
-      if (pt === 'off') return [sx, offY];
+
+    // Virtual counts so that two arrows to the same point stack correctly.
+    // We track P1 (me) counts only — arrows always show P1 moves.
+    const vPt  = {};   // point number -> P1 count
+    for (const [k, v] of Object.entries(board)) vPt[+k] = v[0] || 0;
+    let vBar = bar[0] || 0;
+
+    // y of checker k (0=outermost) in the top or bottom half
+    function cyOf(isTop, k) {
+      return isTop ? (M + R + 2 + k * STEP) : (H - M - R - 2 - k * STEP);
+    }
+
+    // Source: centre of the innermost (topmost) checker on this point, then decrement.
+    function srcXY(pt) {
+      if (pt === 'bar') {
+        // P1 bar, fromTop=false: k=0 is closest to gutter
+        const cy = M + PH + CG + R + 2;
+        vBar = Math.max(0, vBar - 1);
+        return [barX, cy];
+      }
       const n = +pt;
       const bi = bottomOrder.indexOf(n);
-      if (bi >= 0) return [colX(bi) + PW / 2, botY];
-      const ti = topOrder.indexOf(n);
-      if (ti >= 0) return [colX(ti) + PW / 2, topY];
-      return null;
+      const isTop = bi < 0;
+      const x = isTop ? colX(topOrder.indexOf(n)) + PW / 2 : colX(bi) + PW / 2;
+      const cnt = vPt[n] || 0;
+      const k = Math.max(0, Math.min(cnt, 5) - 1);
+      vPt[n] = Math.max(0, cnt - 1);
+      return [x, cyOf(isTop, k)];
     }
+
+    // Destination: centre of where the checker lands (current count = next slot), then increment.
+    function dstXY(pt) {
+      const n = +pt;
+      const bi = bottomOrder.indexOf(n);
+      const isTop = bi < 0;
+      const x = isTop ? colX(topOrder.indexOf(n)) + PW / 2 : colX(bi) + PW / 2;
+      const cnt = vPt[n] || 0;
+      const k = Math.min(cnt, 4);
+      vPt[n] = cnt + 1;
+      return [x, cyOf(isTop, k)];
+    }
+
     svg += `<defs><marker id="ah" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">`
          + `<polygon points="0 0,8 3,0 6" fill="${ac}"/></marker></defs>`;
+
     for (const {from, to} of opts.arrows) {
-      const fp = ptXY(from, true), tp = ptXY(to, false);
-      if (!fp || !tp) continue;
-      const [fx, fy] = fp, [tx, ty] = tp;
-      // Shorten line slightly so arrowhead doesn't overlap the destination checker
-      const dx = tx - fx, dy = ty - fy, len = Math.sqrt(dx*dx + dy*dy) || 1;
-      const ex = tx - dx / len * (R + 2), ey = ty - dy / len * (R + 2);
-      svg += `<line x1="${fx}" y1="${fy}" x2="${ex}" y2="${ey}" `
+      if (to === 'off') continue;
+      const [fx, fy] = srcXY(from);
+      const [tx, ty] = dstXY(to);
+      const dx = tx - fx, dy = ty - fy, len = Math.sqrt(dx * dx + dy * dy) || 1;
+      // Shorten both ends so the line runs checker-edge to checker-edge
+      const ox = dx / len * (R + 1), oy = dy / len * (R + 1);
+      svg += `<line x1="${fx + ox}" y1="${fy + oy}" x2="${tx - ox}" y2="${ty - oy}" `
            + `stroke="${ac}" stroke-width="2.5" opacity="0.9" marker-end="url(#ah)"/>`;
     }
   }
