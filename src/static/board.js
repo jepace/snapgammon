@@ -197,12 +197,25 @@ function renderBoardSVG(result, opts) {
       const ti = topOrder.indexOf(n);   if (ti >= 0) return colX(ti) + PW / 2;
       return null;
     }
+    function ptHalf(pt) {
+      if (pt === 'bar') return 'both';
+      if (pt === 'off') return 'bottom';
+      const n = +pt;
+      if (bottomOrder.indexOf(n) >= 0) return 'bottom';
+      if (topOrder.indexOf(n) >= 0)    return 'top';
+      return 'both';
+    }
     svg += `<defs><marker id="ah" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">`
          + `<polygon points="0 0,8 3,0 6" fill="${ac}"/></marker></defs>`;
     for (const {from, to} of opts.arrows) {
       const fx = ptX(from), tx = ptX(to);
       if (fx == null || tx == null) continue;
-      const cpY = gY - Math.min(Math.abs(fx - tx) * 0.4, CG * 0.42);
+      const hf = ptHalf(from), ht = ptHalf(to);
+      const arch = Math.min(Math.abs(fx - tx) * 0.4, CG * 0.42);
+      let cpY;
+      if (hf === ht && hf === 'bottom') cpY = gY + arch;  // bottom pane: arch downward
+      else if (hf === ht && hf === 'top') cpY = gY - arch; // top pane: arch upward
+      else cpY = gY;                                        // cross-half: straight
       svg += `<path d="M${fx},${gY} Q${(fx + tx) / 2},${cpY} ${tx},${gY}" `
            + `stroke="${ac}" stroke-width="2.5" fill="none" opacity="0.9" marker-end="url(#ah)"/>`;
     }
