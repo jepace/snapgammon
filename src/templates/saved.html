@@ -75,7 +75,7 @@
   {% endif %}
   <div class="job-info">
     {% if job.name %}<div class="job-name">{{ job.name }}</div>{% endif %}
-    <div class="job-date">{{ (job.corrected_at or job.created_at or '')[:16].replace('T',' ') }}</div>
+    <div class="job-date" data-ts="{{ job.corrected_at or job.created_at or '' }}"></div>
     {% if job.notes %}<div class="job-notes">{{ job.notes }}</div>{% endif %}
     <div class="job-actions">
       <a class="btn" href="/edit/{{ job.job_id }}">Edit</a>
@@ -107,6 +107,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbo
 
 // Render thumbnail boards on load
 document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.job-date[data-ts]').forEach(el => {
+    const ts = el.dataset.ts;
+    if (!ts) return;
+    const d = new Date(ts);
+    el.textContent = isNaN(d) ? ts.slice(0, 16).replace('T', ' ')
+      : d.toLocaleString(undefined, {year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'});
+  });
+
   document.querySelectorAll('.board-thumb[id^="thumb-"]').forEach(el => {
     const jobId = el.id.replace('thumb-', '');
     const jobDiv = document.getElementById('job-' + jobId);
