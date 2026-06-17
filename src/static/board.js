@@ -6,10 +6,10 @@
 // opts:   { meIsP1, crawford, cubeValue, cubeOwner, dice, diceOwner,
 //           myScore, oppScore, matchLength }  (all optional)
 //
-// Standard layout (matches XG/gnubg point numbering):
-//   bottom row, left→right: 12 11 10 9 8 7 | bar | 6 5 4 3 2 1
-//   top row,    left→right: 13 14 15 16 17 18 | bar | 19 20 21 22 23 24
-// Point 1 is bottom-right; point 24 is directly above it, top-right.
+// Layout (Robertie/Trice instructional standard):
+//   bottom row, left→right: 1  2  3  4  5  6  | bar | 7  8  9 10 11 12
+//   top row,    left→right: 24 23 22 21 20 19  | bar | 18 17 16 15 14 13
+// Point 1 is bottom-left; White bears off to the left; cube on right.
 
 function renderBoardSVG(result, opts) {
   opts = opts || {};
@@ -33,29 +33,29 @@ function renderBoardSVG(result, opts) {
   const P2 = { fill: '#1a1a1a', stroke: '#555',  txt: '#fff' };
 
   const PW = 36, PH = 150, BAR = 34, M = 18, CG = 46;
-  const SIDE = 32;       // left margin (cube)
-  const RSIDE = showScore ? 52 : 36;  // right margin (scores or off-checker)
+  const SIDE  = showScore ? 52 : 36;  // left margin  (off-checker / scores)
+  const RSIDE = 32;                   // right margin (cube)
   const W = 12 * PW + BAR + M * 2 + SIDE + RSIDE;
   const H = PH * 2 + CG + M * 2;
 
   // x of the left edge of a point given its column 0..11 (bar sits between 5 and 6)
   function colX(c) { return SIDE + M + c * PW + (c >= 6 ? BAR : 0); }
 
-  const bottomOrder = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
-  const topOrder    = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
+  const bottomOrder = [1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12];
+  const topOrder    = [24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13];
 
   let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" `
           + `style="width:100%;max-width:560px;height:auto;display:block">`;
-  const boardX = SIDE;  // left edge of the playing field (inside SIDE margins)
+  const boardX = SIDE;
   // Felt + frame
   svg += `<rect x="0" y="0" width="${W}" height="${H}" rx="8" fill="#0b3d2e"/>`;
-  svg += `<rect x="${boardX + M - 6}" y="${M - 6}" width="${W - 2*SIDE - 2*(M-6)}" height="${H - 2*(M-6)}" `
+  svg += `<rect x="${boardX + M - 6}" y="${M - 6}" width="${W - SIDE - RSIDE - 2*(M-6)}" height="${H - 2*(M-6)}" `
        + `rx="4" fill="none" stroke="#0a2c22" stroke-width="6"/>`;
   // Center bar
   svg += `<rect x="${boardX + M + 6*PW}" y="${M - 6}" width="${BAR}" height="${H - 2*(M-6)}" fill="#0a2c22"/>`;
 
-  const R = PW / 2 - 3;          // checker radius
-  const STEP = R * 1.85;         // vertical stacking step
+  const R = PW / 2 - 3;
+  const STEP = R * 1.85;
 
   function triangle(c, top, light) {
     const x0 = colX(c), x1 = x0 + PW, xc = x0 + PW / 2;
@@ -99,15 +99,15 @@ function renderBoardSVG(result, opts) {
     svg += `<text x="${xc}" y="${11}" text-anchor="middle" font-size="9" fill="#7fae9c">${tp}</text>`;
   }
 
-  // Bar checkers: player on the bar sits in the central lane
+  // Bar checkers
   const barX = SIDE + M + 6 * PW + BAR / 2;
   svg += checkers(barX, bar[0] || 0, 1, false);
   svg += checkers(barX, bar[1] || 0, 2, true);
 
-  // ── Cube (left margin) ───────────────────────────────────────────────────
+  // ── Cube (right margin) ───────────────────────────────────────────────────
   {
     const CS = 22;
-    const cx = SIDE / 2;
+    const cx = W - RSIDE / 2;
     let cy;
     if (cubeOwner === 'me')        cy = H * 3 / 4;
     else if (cubeOwner === 'opp')  cy = H / 4;
@@ -120,16 +120,16 @@ function renderBoardSVG(result, opts) {
          + `font-weight="700" font-family="sans-serif" fill="#222">${cubeLabel}</text>`;
   }
 
-  // ── Dice (on-board, center gutter of the relevant half) ──────────────────
+  // ── Dice (center gutter: left half = me/home, right half = opp) ──────────
   if (diceStr && /^\d\d$/.test(diceStr)) {
     const d1 = parseInt(diceStr[0]), d2 = parseInt(diceStr[1]);
     const DS = 22, pip = 3, gap = 6;
-    // "me" = on roll = right half (points 1-6, cols 6-11); "opp" = left half (cols 0-5)
-    const diceRight = diceOwner === 'me';
+    // "me" rolls in left half (home board, pts 1-6); "opp" in right half
+    const diceRight = diceOwner !== 'me';
     const halfLeft  = diceRight ? (colX(6))          : colX(0);
     const halfRight = diceRight ? (colX(11) + PW)    : (colX(5) + PW);
     const midX      = (halfLeft + halfRight) / 2;
-    const gapCY     = M + PH + CG / 2;   // vertical center of the center gap
+    const gapCY     = M + PH + CG / 2;
     const x1 = midX - DS - gap / 2, x2 = midX + gap / 2;
     const dy = gapCY - DS / 2;
 
@@ -150,8 +150,8 @@ function renderBoardSVG(result, opts) {
     svg += die(x2, dy, d2);
   }
 
-  // ── Off checkers — right margin, beside pt1 (bottom) and pt24 (top) ────────
-  const sx = W - RSIDE / 2;
+  // ── Off checkers (left margin, beside pt1 bottom and pt24 top) ───────────
+  const sx = SIDE / 2;
   function offChecker(count, who, atBottom) {
     if (!count) return '';
     const c = who === 1 ? P1 : P2;
@@ -161,10 +161,10 @@ function renderBoardSVG(result, opts) {
          + `<text x="${sx}" y="${cy + 5}" text-anchor="middle" font-size="13" `
          + `font-family="sans-serif" font-weight="700" fill="${txt}">${count}</text>`;
   }
-  svg += offChecker(off[0] || 0, 1, true);   // P1 (me)  bottom-right
-  svg += offChecker(off[1] || 0, 2, false);  // P2 (opp) top-right
+  svg += offChecker(off[0] || 0, 1, true);   // P1 (me)  bottom-left
+  svg += offChecker(off[1] || 0, 2, false);  // P2 (opp) top-left
 
-  // ── Scores (right margin) ─────────────────────────────────────────────────
+  // ── Scores (left margin) ──────────────────────────────────────────────────
   if (showScore) {
     const matchTxt = matchLength > 0 ? `/${matchLength}` : (matchLength === 0 ? '/∞' : '');
     if (oppScore !== null) {
