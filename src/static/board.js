@@ -187,7 +187,7 @@ function renderBoardSVG(result, opts) {
 
   // ── Move arrows: exact checker-centre to exact landing-centre ───────────────
   if (opts.arrows && opts.arrows.length) {
-    const ac = '#ffc830';
+    const ac = opts.arrowColor || '#4dcc80';
 
     // Virtual counts so that two arrows to the same point stack correctly.
     // We track P1 (me) counts only — arrows always show P1 moves.

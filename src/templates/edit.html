@@ -266,8 +266,13 @@ async function copyText(elId, btn) {
 
 function moveColor(err) {
   if (err >= 0.08) return '#e05c5c';
-  if (err >= 0.02) return '#4caf50';
+  if (err >= 0.02) return '#ffc830';
   return '';
+}
+function arrowColor(err) {
+  if (err >= 0.08) return '#e05c5c';
+  if (err >= 0.02) return '#ffc830';
+  return '#4dcc80';
 }
 
 function showResult(result) {
@@ -480,7 +485,7 @@ function applyMovesToBoard(orig, moves) {
 
 let _selectedMoveRow = null;
 
-function _renderBoardOnly(result, arrows) {
+function _renderBoardOnly(result, arrows, arrowCol) {
   const el = document.getElementById('board-display');
   if (!el || !result) return;
   const wt  = document.querySelector('input[name=whos_turn]:checked')?.value || 'me';
@@ -494,7 +499,7 @@ function _renderBoardOnly(result, arrows) {
     myScore:    parseInt(document.getElementById('my_score')?.value)    || 0,
     oppScore:   parseInt(document.getElementById('opp_score')?.value)   || 0,
     matchLength:parseInt(document.getElementById('match_length')?.value)|| 0,
-    arrows,
+    arrows, arrowColor: arrowCol,
   });
 }
 
@@ -512,7 +517,7 @@ function onMoveClick(row) {
   row.classList.add('move-selected');
   const moves = parseNotation(notation);
   const arrows = moves.filter(m => m.to !== 'off').map(({from, to}) => ({from, to}));
-  _renderBoardOnly(boardResult, arrows);
+  _renderBoardOnly(boardResult, arrows, row.dataset.arrowColor);
 }
 
 function _clearMoveSelection() {
@@ -560,12 +565,12 @@ function formatProbs(probStr) {
   return `P: ${pct(p[0])} G ${pct(p[1])} BG ${pct(p[2])}  O: ${pct(o[0])} G ${pct(o[1])} BG ${pct(o[2])}`;
 }
 
-function moveRowHtml(medal, notation, diff, eq, color, probs) {
+function moveRowHtml(medal, notation, diff, eq, color, probs, ac) {
   const probLine = formatProbs(probs || '');
   const probHtml = probLine
     ? `<div style="width:100%;padding-left:2.1rem;font-size:.78rem;color:#777;font-family:monospace;margin-top:.1rem">${probLine}</div>`
     : '';
-  return `<div class="move-row" data-notation="${notation}" style="flex-wrap:wrap;${color ? 'color:'+color : ''}">` +
+  return `<div class="move-row" data-notation="${notation}" data-arrow-color="${ac || '#4dcc80'}" style="flex-wrap:wrap;${color ? 'color:'+color : ''}">` +
     `<span class="move-rank">${medal}</span> ` +
     `<span class="move-notation">${notation}</span> ` +
     `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span> ` +
@@ -665,7 +670,7 @@ function cubeHtml(action, equities, data) {
       const err = e.equity - best;
       const diff = e.rank === 1 ? 'best' : (err >= 0 ? '+' : '') + err.toFixed(3);
       const color = e.rank === 1 ? '' : moveColor(Math.abs(err));
-      h += moveRowHtml(e.rank + '.', e.action, diff, eq, color, '');
+      h += moveRowHtml(e.rank + '.', e.action, diff, eq, color, '', arrowColor(Math.abs(err)));
     }
     h += `<div style="margin-top:.5rem"></div>`;
   }
@@ -693,7 +698,7 @@ function renderCachedAnalysis(a) {
       const err = bestEq - m.equity;
       const color = moveColor(err);
       const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-      html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities);
+      html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities, arrowColor(err));
     }
   } else if (a.cube_action) {
     html += cubeHtml(a.cube_action, a.cube_equities || [], a);
@@ -752,7 +757,7 @@ async function runGnubgAnalysis() {
         const err = bestEq - m.equity;
         const color = moveColor(err);
         const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-        html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities);
+        html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities, arrowColor(err));
       }
       content.innerHTML = html;
       persistAnalysis(data);
