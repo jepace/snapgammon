@@ -30,6 +30,7 @@
   .spinner { display: inline-block; width: .8rem; height: .8rem; border: 2px solid #444; border-top-color: #6a9fff; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: .3rem; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .empty { color: #555; font-size: .9rem; padding: 2rem 0; text-align: center; }
+  .sort-btn.active { border-color: #6a9fff; color: #6a9fff; }
   button { padding: .5rem .9rem; background: #1a6ef5; border: none; border-radius: 6px; color: #fff; font-size: .85rem; cursor: pointer; }
   button.sec { background: #1e1e1e; border: 1px solid #444; }
   /* Lightbox */
@@ -47,12 +48,21 @@
 <nav><a href="/">← New</a></nav>
 <h1>📋 Saved</h1>
 
-{% if not jobs %}
-<p class="empty">No analyses yet.</p>
+{% if jobs %}
+<div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;font-size:.85rem;color:#888">
+  <span>Sort:</span>
+  <button class="sec sort-btn active" id="sort-newest" onclick="sortJobs('newest')" style="padding:.25rem .7rem;font-size:.8rem">Newest</button>
+  <button class="sec sort-btn" id="sort-modified" onclick="sortJobs('modified')" style="padding:.25rem .7rem;font-size:.8rem">Modified</button>
+  <button class="sec sort-btn" id="sort-name" onclick="sortJobs('name')" style="padding:.25rem .7rem;font-size:.8rem">Name A–Z</button>
+</div>
 {% endif %}
 
+<div id="job-list">
 {% for job in jobs %}
 <div class="job" id="job-{{ job.job_id }}"
+     data-created="{{ job.created_at or '' }}"
+     data-modified="{{ job.corrected_at or job.created_at or '' }}"
+     data-name="{{ (job.name or '') | lower }}"
      {% if job.result %}data-thumb="{{ job.result | tojson | forceescape }}"{% endif %}
      {% if job.form %}data-thumbform="{{ job.form | tojson | forceescape }}"{% endif %}>
   {% if job.result %}
@@ -86,6 +96,7 @@
   </div>
 </div>
 {% endfor %}
+</div><!-- #job-list -->
 
 <script src="{{ url_for('static', filename='board.js') }}"></script>
 <script>
@@ -191,6 +202,27 @@ async function rerun(jobId) {
   } catch (e) {
     statusEl.innerHTML = `<div class="alert error">Error: ${e.message}</div>`;
   }
+}
+
+function sortJobs(by) {
+  const list = document.getElementById('job-list');
+  if (!list) return;
+  const cards = Array.from(list.querySelectorAll('.job'));
+  cards.sort((a, b) => {
+    if (by === 'name') {
+      const na = a.dataset.name || '￿';
+      const nb = b.dataset.name || '￿';
+      return na === nb ? 0 : na < nb ? -1 : 1;
+    }
+    const key = by === 'modified' ? 'modified' : 'created';
+    const da = a.dataset[key] || '';
+    const db = b.dataset[key] || '';
+    return da === db ? 0 : da > db ? -1 : 1;
+  });
+  cards.forEach(c => list.appendChild(c));
+  document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+  const active = document.getElementById('sort-' + by);
+  if (active) active.classList.add('active');
 }
 
 function pollRerun(origJobId, newJobId) {
