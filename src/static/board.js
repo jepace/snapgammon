@@ -185,39 +185,35 @@ function renderBoardSVG(result, opts) {
   svg += offChecker(off[0] || 0, 1, true);   // P1 (me)  bottom-left
   svg += offChecker(off[1] || 0, 2, false);  // P2 (opp) top-left
 
-  // ── Move arrows (arched paths in center gutter) ───────────────────────────
+  // ── Move arrows (straight lines between checker centres, BG Galaxy style) ───
   if (opts.arrows && opts.arrows.length) {
-    const gY = M + PH + CG / 2;
+    const topY    = M + PH / 2;           // mid-height of top board half
+    const botY    = M + PH + CG + PH / 2; // mid-height of bottom board half
+    const barTopY = M + PH * 0.75;        // bar checker sits in upper half of gutter area
+    const barBotY = M + PH + CG * 0.25;   // bar checker sits in lower half of gutter area
+    const offY    = botY;                  // off-checker is beside bottom half
     const ac = '#ffc830';
-    function ptX(pt) {
-      if (pt === 'bar') return barX;
-      if (pt === 'off') return sx;
+    function ptXY(pt, isFrom) {
+      if (pt === 'bar') return [barX, isFrom ? barBotY : barTopY];
+      if (pt === 'off') return [sx, offY];
       const n = +pt;
-      const bi = bottomOrder.indexOf(n); if (bi >= 0) return colX(bi) + PW / 2;
-      const ti = topOrder.indexOf(n);   if (ti >= 0) return colX(ti) + PW / 2;
+      const bi = bottomOrder.indexOf(n);
+      if (bi >= 0) return [colX(bi) + PW / 2, botY];
+      const ti = topOrder.indexOf(n);
+      if (ti >= 0) return [colX(ti) + PW / 2, topY];
       return null;
-    }
-    function ptHalf(pt) {
-      if (pt === 'bar') return 'both';
-      if (pt === 'off') return 'bottom';
-      const n = +pt;
-      if (bottomOrder.indexOf(n) >= 0) return 'bottom';
-      if (topOrder.indexOf(n) >= 0)    return 'top';
-      return 'both';
     }
     svg += `<defs><marker id="ah" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">`
          + `<polygon points="0 0,8 3,0 6" fill="${ac}"/></marker></defs>`;
     for (const {from, to} of opts.arrows) {
-      const fx = ptX(from), tx = ptX(to);
-      if (fx == null || tx == null) continue;
-      const hf = ptHalf(from), ht = ptHalf(to);
-      const arch = Math.min(Math.abs(fx - tx) * 0.4, CG * 0.42);
-      let cpY;
-      if (hf === ht && hf === 'bottom') cpY = gY - arch;  // bottom pane: arch upward (away from bottom)
-      else if (hf === ht && hf === 'top') cpY = gY + arch; // top pane: arch downward (away from top)
-      else cpY = gY;                                        // cross-half: straight
-      svg += `<path d="M${fx},${gY} Q${(fx + tx) / 2},${cpY} ${tx},${gY}" `
-           + `stroke="${ac}" stroke-width="2.5" fill="none" opacity="0.9" marker-end="url(#ah)"/>`;
+      const fp = ptXY(from, true), tp = ptXY(to, false);
+      if (!fp || !tp) continue;
+      const [fx, fy] = fp, [tx, ty] = tp;
+      // Shorten line slightly so arrowhead doesn't overlap the destination checker
+      const dx = tx - fx, dy = ty - fy, len = Math.sqrt(dx*dx + dy*dy) || 1;
+      const ex = tx - dx / len * (R + 2), ey = ty - dy / len * (R + 2);
+      svg += `<line x1="${fx}" y1="${fy}" x2="${ex}" y2="${ey}" `
+           + `stroke="${ac}" stroke-width="2.5" opacity="0.9" marker-end="url(#ah)"/>`;
     }
   }
 
