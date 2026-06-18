@@ -17,10 +17,10 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from flask import Flask, render_template, request, jsonify, send_file, abort, redirect
+from flask import Flask, render_template, request, jsonify, send_file, abort, redirect, session, url_for
 
 import config as cfg
 from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes, CV2_AVAILABLE
@@ -54,6 +54,7 @@ _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET") or os.urandom(24)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
 
 if not os.environ.get("FLASK_SECRET"):
     log.warning("FLASK_SECRET not set — using a random key (sessions reset on restart)")
@@ -371,6 +372,40 @@ def _do_analysis(job_id: str) -> None:
             _update_job(job_id, status="retrying",
                         message=f"AI {err_type} — retrying in {delay}s (attempt {attempt})")
             time.sleep(delay)
+
+
+# ── Auth ─────────────────────────────────────────────────────────────────────
+
+_AUTH_PASSWORD = app_cfg.get("password", "")
+
+_PUBLIC_ENDPOINTS = {"login", "healthz", "static"}
+
+@app.before_request
+def require_login():
+    if not _AUTH_PASSWORD:
+        return  # no password configured — open access
+    if request.endpoint in _PUBLIC_ENDPOINTS:
+        return
+    if not session.get("authenticated"):
+        return redirect(url_for("login", next=request.path))
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if not _AUTH_PASSWORD:
+        return redirect(url_for("index"))
+    error = None
+    if request.method == "POST":
+        if request.form.get("password") == _AUTH_PASSWORD:
+            session["authenticated"] = True
+            session.permanent = True
+            return redirect(request.args.get("next") or url_for("index"))
+        error = "Wrong password."
+    return render_template("login.html", error=error)
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
