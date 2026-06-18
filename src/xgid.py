@@ -7,11 +7,12 @@ Board state convention:
 
 "Player" always means the player on roll.
 
-XGID position string (26 chars): built as
-  bar_player, point_24, point_23, ..., point_1, bar_opponent
-so char 0 encodes board[0], char 1 encodes board[24], ..., char 24 encodes board[1], char 25 encodes board[25].
+XGID position string (26 chars) — XG's format:
+  char 0       = opponent bar  (lowercase letters, negative values)
+  char 1..24   = points 1→24  (pt1 = player ace-point, pt24 = far point)
+  char 25      = player bar    (uppercase letters, positive values)
 
-Uppercase letter = player checker count (A=1, B=2, ..., O=15)
+Uppercase letter = player (on-roll) checker count (A=1, B=2, ..., O=15)
 Lowercase letter = opponent checker count (a=1, b=2, ..., o=15)
 '-' = empty
 """
@@ -27,10 +28,10 @@ def _encode_point(count: int) -> str:
 
 def board_to_position_string(board: list[int]) -> str:
     """Convert 26-element board state to the 26-char XGID position string."""
-    chars = [_encode_point(board[0])]           # player bar
-    for i in range(24, 0, -1):                  # points 24 down to 1
+    chars = [_encode_point(board[25])]          # opponent bar  (XG pos[0])
+    for i in range(1, 25):                      # points 1 → 24 (pt1=ace, pt24=far)
         chars.append(_encode_point(board[i]))
-    chars.append(_encode_point(board[25]))       # opponent bar
+    chars.append(_encode_point(board[0]))       # player bar    (XG pos[25])
     return "".join(chars)
 
 
@@ -104,12 +105,12 @@ def decode_xgid(xgid_str: str) -> tuple[list[int], dict]:
         try: return int(val)
         except (ValueError, TypeError): return default
 
-    # char 0 = player bar; char k (1-24) = point (25-k); char 25 = opponent bar
+    # char 0 = opponent bar; char k (1-24) = point k; char 25 = player bar
     board = [0] * 26
-    board[0]  = decode_char(pos[0])
+    board[25] = decode_char(pos[0])             # opponent bar
     for i in range(1, 25):
-        board[i] = decode_char(pos[25 - i])
-    board[25] = decode_char(pos[25])
+        board[i] = decode_char(pos[i])          # points 1 → 24
+    board[0]  = decode_char(pos[25])            # player bar
 
     raw_cube = safe_int(parts[1], 1)
     match = {
