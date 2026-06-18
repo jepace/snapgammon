@@ -55,8 +55,9 @@ def generate_xgid(board: list[int], match: dict) -> str:
     p1_score = match.get("p1_score", 0)
     p2_score = match.get("p2_score", 0)
     crawford = 1 if match.get("is_crawford", False) else 0
+    jacoby = 1 if match.get("is_jacoby", False) else 0
     match_length = match.get("match_length", 0)
-    return f"XGID={pos}:{cube_value}:{cube_owner}:{turn}:{dice}:{p1_score}:{p2_score}:{crawford}:{match_length}:10"
+    return f"XGID={pos}:{cube_value}:{cube_owner}:{turn}:{dice}:{p1_score}:{p2_score}:{crawford}:{jacoby}:{match_length}"
 
 
 def starting_position() -> list[int]:
@@ -119,7 +120,8 @@ def decode_xgid(xgid_str: str) -> tuple[list[int], dict]:
         "p1_score":    safe_int(parts[5], 0) if len(parts) > 5 else 0,
         "p2_score":    safe_int(parts[6], 0) if len(parts) > 6 else 0,
         "is_crawford": bool(safe_int(parts[7], 0)) if len(parts) > 7 else False,
-        "match_length": safe_int(parts[8], 0) if len(parts) > 8 else 0,
+        "is_jacoby":   bool(safe_int(parts[8], 0)) if len(parts) > 8 else False,
+        "match_length": safe_int(parts[9], 0) if len(parts) > 9 else 0,
     }
     return board, match
 

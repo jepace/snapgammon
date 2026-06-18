@@ -535,7 +535,7 @@ def job_save_result(job_id):
     # Match settings (dice/cube/perspective/scores) — keep only known keys.
     form_in = data.get("form") if isinstance(data.get("form"), dict) else {}
     form_keys = ("your_color", "whos_turn", "cube_owner", "cube_value",
-                 "my_score", "opp_score", "match_length", "dice", "is_crawford")
+                 "my_score", "opp_score", "match_length", "dice", "is_crawford", "is_jacoby")
     form = {k: form_in[k] for k in form_keys if k in form_in}
 
     meta_path = _job_dir(job_id) / "meta.json"
@@ -688,6 +688,7 @@ def _match_to_form(match: dict, on_roll_is_white: bool) -> dict:
         "match_length": match.get("match_length", 0),
         "dice":         match.get("dice", "00"),
         "is_crawford":  match.get("is_crawford", False),
+        "is_jacoby":    match.get("is_jacoby", False),
     }
 
 
@@ -782,6 +783,7 @@ def generate_ids():
             "p1_score": max(0, p1_score),
             "p2_score": max(0, p2_score),
             "is_crawford": bool(form.get("is_crawford", False)),
+            "is_jacoby":   bool(form.get("is_jacoby", False)),
             "match_length": max(0, _safe_int(form.get("match_length"), 0)),
         }
 

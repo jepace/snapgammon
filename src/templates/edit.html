@@ -142,6 +142,7 @@
     </div>
     <div>
       <label><input type="checkbox" id="is_crawford"> Crawford game</label>
+      <label style="margin-top:.4rem"><input type="checkbox" id="is_jacoby"> Jacoby rule</label>
       {% if not analysis_enabled %}
       <label style="margin-top:.75rem">Dice</label>
       <input type="text" id="dice_input" maxlength="2" placeholder="e.g. 31" oninput="onFormChange()">
@@ -259,6 +260,8 @@ function applyForm(f) {
   if (f.dice != null)         setVal('dice_input', f.dice);
   const cr = document.getElementById('is_crawford');
   if (cr) cr.checked = !!f.is_crawford;
+  const jac = document.getElementById('is_jacoby');
+  if (jac) jac.checked = !!f.is_jacoby;
   renderBoard();
   generateIds();
 }
@@ -321,7 +324,7 @@ function showResult(result) {
   document.getElementById('section-form').style.display = '';
   document.querySelectorAll(
     'input[name=whos_turn], input[name=cube_value], ' +
-    'input[name=cube_owner], #my_score, #opp_score, #match_length, #is_crawford'
+    'input[name=cube_owner], #my_score, #opp_score, #match_length, #is_crawford, #is_jacoby'
   ).forEach(el => el.addEventListener('change', onFormChange));
   generateIds();
 }
@@ -624,6 +627,7 @@ function formPayload(includeAnalysis = false) {
       match_length: parseInt(document.getElementById('match_length').value)||0,
       dice,
       is_crawford:  document.getElementById('is_crawford').checked,
+      is_jacoby:    document.getElementById('is_jacoby')?.checked || false,
     }
   };
 }
