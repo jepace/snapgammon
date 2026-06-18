@@ -8,7 +8,9 @@ Position ID (14 chars): 80-bit little-endian blob, base64-encoded, padding strip
   Bits  0-39: opponent (not on roll) checker positions
   Bits 40-79: player on roll checker positions
 
-  Each 40-bit block is built by iterating through positions bar(0), pt1 … pt24.
+  Each 40-bit block is built by iterating through positions pt1 … pt24, then bar.
+  (Note: the official spec says bar first, but empirical testing shows gnubg uses
+  pt1…pt24 first and bar last — the _encode_player_40 function reflects this.)
   For each position with n checkers: write n '1' bits then one '0' bit.
   Pad to 40 bits with zeros.  Bits are stored LSB-first within each byte.
 
