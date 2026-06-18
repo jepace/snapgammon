@@ -151,25 +151,13 @@
   </div>
 </div>
 
-<!-- IDs -->
-<div id="section-ids" style="display:none">
-  <hr class="divider">
-  <h2>eXtreme Gammon</h2>
-  <div class="id-row">
-    <code id="xgid-out"></code>
-    <button class="copy-btn" onclick="copyText('xgid-out', this)">Copy</button>
-  </div>
-  <p class="caption">Ctrl+V in XG, or File → Import → Position from Clipboard.</p>
-  <h2>GNU Backgammon</h2>
-  <div class="id-row">
-    <code id="gnubg-out"></code>
-    <button class="copy-btn" onclick="copyText('gnubg-out', this)">Copy</button>
-  </div>
-</div>
+</div><!-- .col-main -->
+
+<!-- Right column: IDs + analysis (sticky) -->
+<div class="col-analysis">
 
 <!-- Save / name -->
 <div id="section-save" style="display:none">
-  <hr class="divider">
   <div style="display:flex;align-items:flex-end;gap:.5rem">
     <div style="flex:1">
       <label>Name</label>
@@ -188,12 +176,26 @@
   <div id="save-status" style="font-size:.85rem;margin-top:.3rem"></div>
 </div>
 
-</div><!-- .col-main -->
+<!-- IDs -->
+<div id="section-ids" style="display:none">
+  <hr class="divider">
+  <h2>eXtreme Gammon</h2>
+  <div class="id-row">
+    <code id="xgid-out"></code>
+    <button class="copy-btn" onclick="copyText('xgid-out', this)">Copy</button>
+  </div>
+  <p class="caption">Ctrl+V in XG, or File → Import → Position from Clipboard.</p>
+  <h2>GNU Backgammon</h2>
+  <div class="id-row">
+    <code id="gnubg-out"></code>
+    <button class="copy-btn" onclick="copyText('gnubg-out', this)">Copy</button>
+  </div>
+</div>
 
-<!-- Right column: analysis (sticky) -->
 {% if analysis_enabled %}
-<div class="col-analysis">
+<!-- Analysis -->
 <div id="section-analysis" style="display:none">
+  <hr class="divider">
   <div style="display:flex;align-items:flex-end;gap:.75rem;margin-bottom:.75rem">
     <div style="flex:1">
       <label>Dice</label>
@@ -213,8 +215,9 @@
   </div>
   <div id="analysis-content"></div>
 </div>
-</div><!-- .col-analysis -->
 {% endif %}
+
+</div><!-- .col-analysis -->
 
 </div><!-- .page-cols -->
 
