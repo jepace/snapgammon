@@ -632,14 +632,17 @@ function formPayload(includeAnalysis = false) {
   };
 }
 
+let _genIdsSeq = 0;
 async function generateIds() {
   if (!boardResult) return;
+  const seq = ++_genIdsSeq;
   try {
     const resp = await fetch('/generate-ids', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(formPayload(false)),
     });
     const data = await resp.json();
+    if (seq !== _genIdsSeq) return;  // stale — a newer request already finished
     if (!resp.ok) return;
     document.getElementById('xgid-out').textContent = data.xgid;
     document.getElementById('gnubg-out').textContent = data.gnubg_id;
