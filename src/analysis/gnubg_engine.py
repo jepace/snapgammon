@@ -26,6 +26,7 @@ class Move:
     equity: float
     method: str = ""
     probabilities: str = ""
+    std_error: float = 0.0
 
 
 @dataclass
@@ -44,6 +45,15 @@ class AnalysisResult:
     cubeless_plies: int = 0
     win_probs: list[float] = field(default_factory=list)  # W Wg Wbg L Lg Lbg
     raw_output: str = ""
+
+
+def _enrich_std_errors(text: str, moves: list) -> None:
+    """Parse rollout standard errors and attach them to Move objects."""
+    rank_map = {m.rank: m for m in moves}
+    for m in _ROLLOUT_SE_RE.finditer(text):
+        rank = int(m.group(1))
+        if rank in rank_map:
+            rank_map[rank].std_error = float(m.group(2))
 
 
 class GnubgEngine:
@@ -101,6 +111,67 @@ class GnubgEngine:
                               win_probs=win_probs,
                               raw_output=output)
 
+    def rollout(self, gnubg_id: str, trials: int = 20000, timeout: int = 7200) -> AnalysisResult:
+        """Roll out all top moves for a position via gnubg."""
+        parts = gnubg_id.split(":")
+        if len(parts) != 2:
+            raise ValueError(f"Expected 'posid:matchid', got: {gnubg_id!r}")
+        position_id, match_id = parts
+
+        commands = "\n".join([
+            "set evaluation chequerplay evaluation plies 2",
+            "set evaluation cubedecision evaluation plies 2",
+            f"set rollout trials {trials}",
+            "set rollout variance-reduction yes",
+            "set rollout cube-equal-chequer yes",
+            "set rollout truncation enable yes",
+            "set rollout truncation ply 7",
+            "set rollout bearofftruncation enable yes",
+            f"set matchid {match_id}",
+            f"set board {position_id}",
+            "hint",
+            "rollout",
+            "quit",
+        ]) + "\n"
+
+        log.info("gnubg: starting rollout (%d trials) for %s", trials, gnubg_id)
+        try:
+            proc = subprocess.run(
+                [self._path, "--tty"],
+                input=commands,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except FileNotFoundError:
+            raise RuntimeError(f"gnubg not found at {self._path!r}")
+        except subprocess.TimeoutExpired:
+            raise TimeoutError(f"gnubg rollout timed out after {timeout}s")
+
+        output = proc.stdout + proc.stderr
+        log.debug("gnubg rollout output:\n%s", output)
+
+        all_moves = _parse_moves(output)
+        # Prefer rollout-method results over the initial hint evaluation
+        rollout_moves = [m for m in all_moves if m.method == "Rollout"]
+        moves = rollout_moves if rollout_moves else all_moves
+        _enrich_std_errors(output, moves)
+
+        cube = _parse_cube_action(output)
+        cube_eqs = _parse_cube_equities(output)
+        cl_eq, cl_plies, win_probs = _parse_cubeless(output)
+        log.info("gnubg rollout: %d moves parsed", len(moves))
+        if not moves:
+            log.warning("gnubg rollout: no moves parsed — raw output:\n%s", output)
+
+        return AnalysisResult(
+            moves=moves, cube_action=cube,
+            cube_equities=cube_eqs,
+            cubeless_equity=cl_eq, cubeless_plies=cl_plies,
+            win_probs=win_probs,
+            raw_output=output,
+        )
+
     # kept for API compatibility
     def alive(self) -> bool:
         return True
@@ -153,6 +224,12 @@ _WIN_PROBS_RE = re.compile(
 # "Cubeful 0-ply  8/5 6/5" → method="Cubeful 0-ply", notation="8/5 6/5"
 # "Eval           13/11 6/5" → method="Eval", notation="13/11 6/5"
 _METHOD_NOTATION_RE = re.compile(r'^((?:Cubeful\s+\S+-ply|\w+))\s+(.+)$')
+
+# Rollout SE: " 1. Rollout  13/11 6/5  Eq.: +0.185 ( 0.003)"
+_ROLLOUT_SE_RE = re.compile(
+    r"^\s*(\d+)\.\s+.*?Eq\.:\s*[+-]?\d+\.\d+\s+\(\s*(\d+\.\d+)\s*\)",
+    re.MULTILINE,
+)
 
 
 def _parse_moves(text: str) -> list[Move]:

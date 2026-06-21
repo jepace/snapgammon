@@ -28,6 +28,8 @@
   .alert.error { background: #2e0f0f; border: 1px solid #5a1a1a; color: #ff6b6b; }
   .spinner { display: inline-block; width: .8rem; height: .8rem; border: 2px solid #444; border-top-color: #6a9fff; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: .3rem; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  .rollout-badge { font-size: .75rem; color: #4dcc80; margin-left: .3rem; }
+  .rollout-badge.failed { color: #e05c5c; }
   .empty { color: #555; font-size: .9rem; padding: 2rem 0; text-align: center; }
   .sort-btn.active { border-color: #6a9fff; color: #6a9fff; }
   button { padding: .5rem .9rem; background: #1a6ef5; border: none; border-radius: 6px; color: #fff; font-size: .85rem; cursor: pointer; }
@@ -71,6 +73,18 @@
       {% if job.provider != 'manual' %}
       <button class="sec" onclick="rerun('{{ job.job_id }}')">Re-run AI</button>
       {% endif %}
+      {% if analysis_enabled %}
+      <button class="sec" id="rollout-btn-{{ job.job_id }}"
+              data-status="{{ job.rollout_status or 'none' }}"
+              onclick="startRollout('{{ job.job_id }}')"
+              {% if job.rollout_status in ('pending', 'running') %}disabled{% endif %}>
+        {% if job.rollout_status == 'pending' %}<span class="spinner"></span>Queued
+        {% elif job.rollout_status == 'running' %}<span class="spinner"></span>Rolling…
+        {% elif job.rollout_status == 'done' %}✅ Rolled out
+        {% elif job.rollout_status == 'failed' %}❌ Re-rollout
+        {% else %}🎲 Rollout{% endif %}
+      </button>
+      {% endif %}
       <button class="sec" onclick="deleteJob('{{ job.job_id }}')"
               style="color:#e05c5c">Delete</button>
     </div>
@@ -113,6 +127,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const saved = localStorage.getItem('snapgammon-sort');
     if (saved) sortJobs(saved, false);
   } catch(e) {}
+
+  // Resume polling for any in-flight rollouts
+  document.querySelectorAll('[id^="rollout-btn-"]').forEach(btn => {
+    if (btn.dataset.status === 'pending' || btn.dataset.status === 'running') {
+      const jobId = btn.id.replace('rollout-btn-', '');
+      pollRollout(jobId);
+    }
+  });
 });
 
 async function deleteJob(jobId) {
@@ -208,6 +230,58 @@ function sortJobs(by, save = true) {
   const active = document.getElementById('sort-' + by);
   if (active) active.classList.add('active');
   if (save) try { localStorage.setItem('snapgammon-sort', by); } catch(e) {}
+}
+
+async function startRollout(jobId) {
+  const btn = document.getElementById('rollout-btn-' + jobId);
+  if (!btn) return;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Queuing…';
+  try {
+    const resp = await fetch(`/job/${jobId}/rollout`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({trials: 20000}),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      btn.disabled = false;
+      btn.textContent = '🎲 Rollout';
+      alert(data.error || 'Could not start rollout');
+      return;
+    }
+    if (data.status === 'done') {
+      btn.textContent = '✅ Rolled out';
+      btn.disabled = false;
+      return;
+    }
+    btn.innerHTML = '<span class="spinner"></span>Queued…';
+    btn.dataset.status = 'pending';
+    pollRollout(jobId);
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = '🎲 Rollout';
+    alert('Network error: ' + e.message);
+  }
+}
+
+function pollRollout(jobId) {
+  const btn = document.getElementById('rollout-btn-' + jobId);
+  const timer = setInterval(async () => {
+    try {
+      const resp = await fetch(`/job/${jobId}/rollout-status`);
+      const data = await resp.json();
+      if (data.status === 'running') {
+        if (btn) { btn.innerHTML = '<span class="spinner"></span>Rolling…'; btn.dataset.status = 'running'; }
+      } else if (data.status === 'done') {
+        clearInterval(timer);
+        if (btn) { btn.disabled = false; btn.textContent = '✅ Rolled out'; btn.dataset.status = 'done'; }
+      } else if (data.status === 'failed') {
+        clearInterval(timer);
+        if (btn) { btn.disabled = false; btn.textContent = '❌ Re-rollout'; btn.dataset.status = 'failed'; }
+      }
+    } catch (e) { /* network blip, keep polling */ }
+  }, 5000);
 }
 
 function pollRerun(origJobId, newJobId) {

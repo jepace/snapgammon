@@ -78,6 +78,11 @@ _gnubg_sem = threading.Semaphore(GNUBG_CONCURRENCY)
 _gnubg = None
 _gnubg_lock = threading.Lock()
 
+# Serialise rollout background jobs — one at a time to avoid CPU storms.
+_rollout_sem = threading.Semaphore(1)
+_rollout_threads: dict = {}
+_rollout_lock = threading.Lock()
+
 # Per-IP rate limiting: maps IP → deque of request timestamps (sliding window).
 _rate_limit: dict[str, "collections.deque[float]"] = {}
 _rate_limit_lock = threading.Lock()
@@ -168,6 +173,46 @@ def _get_gnubg(analysis_cfg: dict):
             return None, str(exc)
 
 
+def _build_gnubg_id_from_meta(meta: dict) -> str:
+    """Re-derive the gnubg ID from stored result+form data."""
+    result = meta.get("result") or {}
+    form   = meta.get("form")   or {}
+    i_am_on_roll = form.get("whos_turn") == "me"
+    board = claude_result_to_board(result, player_is_p1=i_am_on_roll)
+
+    cube_owner_raw = form.get("cube_owner", "center")
+    if cube_owner_raw == "center":
+        cube_owner = 0
+    elif cube_owner_raw == "me":
+        cube_owner = 1 if i_am_on_roll else -1
+    else:
+        cube_owner = -1 if i_am_on_roll else 1
+
+    cube_value = _safe_int(form.get("cube_value"), 1) or 1
+    if cube_owner == 0:
+        cube_value = 1
+
+    dice_input = str(form.get("dice", "")).strip()
+    dice = dice_input if (dice_input.isdigit() and len(dice_input) == 2) else "00"
+
+    my_score  = _safe_int(form.get("my_score"), 0)
+    opp_score = _safe_int(form.get("opp_score"), 0)
+    p1_score, p2_score = (my_score, opp_score) if i_am_on_roll else (opp_score, my_score)
+
+    match = {
+        "cube_value":   cube_value,
+        "cube_owner":   cube_owner,
+        "turn":         1,
+        "dice":         dice,
+        "p1_score":     max(0, p1_score),
+        "p2_score":     max(0, p2_score),
+        "is_crawford":  bool(form.get("is_crawford", False)),
+        "is_jacoby":    bool(form.get("is_jacoby", False)),
+        "match_length": max(0, _safe_int(form.get("match_length"), 0)),
+    }
+    return generate_gnubg_id(board, match)
+
+
 def _provider_ready() -> tuple[str, str, str, str | None]:
     provider_name = app_cfg.get("provider", "gemini")
     provider_cfg = app_cfg.get(provider_name, {})
@@ -248,6 +293,82 @@ def _save_meta(job_id: str) -> None:
 
 
 # ── Background analysis worker ────────────────────────────────────────────────
+
+def _run_rollout(job_id: str) -> None:
+    """Background worker: run gnubg rollout and persist results."""
+    meta_path = _job_dir(job_id) / "meta.json"
+
+    def _update(fields: dict) -> None:
+        with _meta_lock:
+            try:
+                meta = json.loads(meta_path.read_text())
+                meta.update(fields)
+                tmp = meta_path.with_suffix(".json.tmp")
+                tmp.write_text(json.dumps(meta, indent=2))
+                tmp.replace(meta_path)
+            except Exception as exc:
+                log.warning("rollout meta write failed for %s: %s", job_id[:8], exc)
+        with _jobs_lock:
+            job = _jobs.get(job_id)
+            if job is not None:
+                job.update(fields)
+
+    # Wait for a free slot — other rollouts run first
+    if not _rollout_sem.acquire(timeout=24 * 3600):
+        _update({"rollout_status": "failed"})
+        return
+    try:
+        _update({"rollout_status": "running", "rollout_started_at": _now()})
+
+        with _meta_lock:
+            try:
+                meta = json.loads(meta_path.read_text())
+            except Exception:
+                _update({"rollout_status": "failed"})
+                return
+
+        trials = int(meta.get("rollout_trials", 20000))
+        gnubg_id = meta.get("gnubg_id") or ""
+        if not gnubg_id:
+            try:
+                gnubg_id = _build_gnubg_id_from_meta(meta)
+            except Exception as exc:
+                log.warning("rollout: could not build gnubg_id for %s: %s", job_id[:8], exc)
+                _update({"rollout_status": "failed"})
+                return
+
+        engine, err = _get_gnubg(app_cfg.get("analysis", {}))
+        if err or not engine:
+            _update({"rollout_status": "failed"})
+            return
+
+        analysis = engine.rollout(gnubg_id, trials=trials, timeout=7200)
+
+        rollout = {
+            "moves": [
+                {"rank": m.rank, "notation": m.notation, "equity": m.equity,
+                 "probabilities": m.probabilities, "std_error": m.std_error}
+                for m in analysis.moves[:10]
+            ],
+            "cube_action":     analysis.cube_action,
+            "cube_equities":   [{"rank": e.rank, "action": e.action, "equity": e.equity}
+                                 for e in analysis.cube_equities],
+            "cubeless_equity": analysis.cubeless_equity,
+            "win_probs":       analysis.win_probs,
+            "trials":          trials,
+            "analyzed_at":     _now(),
+        }
+        _update({"rollout_status": "done", "rollout_finished_at": _now(), "rollout": rollout})
+        log.info("Job %s: rollout complete (%d moves, %d trials)", job_id[:8], len(analysis.moves), trials)
+
+    except Exception as exc:
+        log.error("Rollout failed for %s: %s", job_id[:8], exc)
+        _update({"rollout_status": "failed"})
+    finally:
+        _rollout_sem.release()
+        with _rollout_lock:
+            _rollout_threads.pop(job_id, None)
+
 
 def _run_analysis(job_id: str) -> None:
     """Worker thread. Wrapped so it ALWAYS leaves the job in a terminal state."""
@@ -653,6 +774,85 @@ def job_save_analysis(job_id):
             job["analysis"] = analysis
 
     return jsonify(ok=True)
+
+
+@app.route("/job/<job_id>/rollout", methods=["POST"])
+def job_start_rollout(job_id):
+    """Queue a gnubg rollout for a saved position."""
+    if not _is_valid_job_id(job_id):
+        return jsonify(error="Invalid job id"), 400
+    analysis_cfg = app_cfg.get("analysis", {})
+    if not analysis_cfg.get("enabled"):
+        return jsonify(error="Analysis not enabled"), 400
+
+    meta_path = _job_dir(job_id) / "meta.json"
+    if not meta_path.exists():
+        return jsonify(error="Job not found"), 404
+
+    with _meta_lock:
+        try:
+            meta = json.loads(meta_path.read_text())
+        except Exception:
+            return jsonify(error="Could not read job"), 500
+
+    current = meta.get("rollout_status")
+    if current in ("pending", "running"):
+        return jsonify(status=current)
+    if current == "done":
+        return jsonify(status="done", rollout=meta.get("rollout"))
+
+    # Need at least a result+form or a stored gnubg_id to roll out
+    if not meta.get("gnubg_id") and not (meta.get("result") and meta.get("form")):
+        return jsonify(error="No position data — open and save the position first"), 400
+
+    data = request.get_json(silent=True) or {}
+    trials = min(max(_safe_int(data.get("trials"), 20000), 1296), 100000)
+
+    with _meta_lock:
+        meta = json.loads(meta_path.read_text())
+        meta["rollout_status"] = "pending"
+        meta["rollout_trials"] = trials
+        meta["rollout_queued_at"] = _now()
+        tmp = meta_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(meta, indent=2))
+        tmp.replace(meta_path)
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if job is not None:
+            job["rollout_status"] = "pending"
+            job["rollout_trials"] = trials
+
+    with _rollout_lock:
+        if job_id not in _rollout_threads:
+            t = threading.Thread(target=_run_rollout, args=(job_id,), daemon=True)
+            _rollout_threads[job_id] = t
+            t.start()
+            log.info("Job %s: rollout queued (%d trials)", job_id[:8], trials)
+
+    return jsonify(status="pending")
+
+
+@app.route("/job/<job_id>/rollout-status")
+def job_rollout_status(job_id):
+    """Return current rollout status for a job."""
+    if not _is_valid_job_id(job_id):
+        return jsonify(error="Invalid job id"), 400
+
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+    if job is not None:
+        return jsonify(status=job.get("rollout_status", "none"),
+                       rollout=job.get("rollout"))
+
+    meta_path = _job_dir(job_id) / "meta.json"
+    if not meta_path.exists():
+        return jsonify(error="Job not found"), 404
+    try:
+        meta = json.loads(meta_path.read_text())
+    except Exception:
+        return jsonify(error="Could not read job"), 500
+    return jsonify(status=meta.get("rollout_status", "none"),
+                   rollout=meta.get("rollout"))
 
 
 @app.route("/job/<job_id>", methods=["DELETE"])
