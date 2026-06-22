@@ -241,7 +241,7 @@ async function startRollout(jobId) {
     const resp = await fetch(`/job/${jobId}/rollout`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({trials: 100000}),
+      body: JSON.stringify({}),
     });
     const data = await resp.json();
     if (!resp.ok) {
