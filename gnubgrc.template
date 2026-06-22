@@ -1,38 +1,17 @@
-# ~/.gnubg/gnubgrc — maximum-strength analysis settings
-
-# ── Evaluation depth ─────────────────────────────────────────────────
-# 4-ply: deepest practical setting for interactive hints
-set evaluation chequerplay evaluation plies 4
-set evaluation cubedecision evaluation plies 4
-
-# Pure neural net output — no random perturbation
-set evaluation chequerplay noise 0.000000
-set evaluation cubedecision noise 0.000000
-
-# Evaluate every legal move at full depth (no pre-filter pruning)
-set evaluation chequerplay evaluation candidates 0
-set evaluation cubedecision evaluation candidates 0
-
-# ── Threads ───────────────────────────────────────────────────────────
-set threads 12
-
-# ── Rollout defaults ─────────────────────────────────────────────────
-set rollout trials 100000
-set rollout variance-reduction yes
-set rollout quasirandom yes
-set rollout cube-equal-chequer yes
-set rollout truncation enable yes
-set rollout truncation ply 7
-set rollout bearofftruncation enable yes
-# JSD early stopping: drop clearly-inferior moves before full trial count
-set rollout jsd stop yes
-set rollout jsd minimumgames 144
-set rollout jsd limit 2.33
-
-# ── Evaluation (cubeful NN for all analysis) ──────────────────────────
-set evaluation chequerplay evaluation cubeful yes
-set evaluation cubedecision evaluation cubeful yes
-
-# ── In-memory position cache ─────────────────────────────────────────
-# With 64GB RAM, a large cache pays off across a long rollout session.
-set cache 40000000
+# ~/.gnubg/gnubgrc — overrides for maximum-strength analysis
+#
+# NOTE: gnubg auto-saves its full config to gnubgautorc on every `save settings`.
+# This file is for settings you want locked in permanently, applied before
+# gnubgautorc. In practice it's easier to just set things interactively and
+# run `save settings` — that updates gnubgautorc directly.
+#
+# Commands to run interactively and then `save settings`:
+#
+#   set threads 12
+#   set rollout trials 100000
+#   set rollout jsd stop on
+#   set automatic db on        (auto-saves positions to SQLite after analysis)
+#
+# The following are already gnubg defaults (no need to set):
+#   noise 0.000, cubeful on, deterministic on, quasirandom on, varredn on,
+#   bearofftruncation exact/onesided on, truncation plies 10
