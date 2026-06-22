@@ -70,6 +70,12 @@ class GnubgEngine:
 
         plies = plies if plies is not None else self._default_plies
         commands = "\n".join([
+            # Zero noise = pure NN evaluation, no random perturbation
+            "set evaluation chequerplay noise 0.000000",
+            "set evaluation cubedecision noise 0.000000",
+            # Evaluate more candidate moves at full depth (default ~24)
+            "set evaluation chequerplay evaluation candidates 0",
+            "set evaluation cubedecision evaluation candidates 0",
             f"set evaluation chequerplay evaluation plies {plies}",
             f"set evaluation cubedecision evaluation plies {plies}",
             f"set matchid {match_id}",
