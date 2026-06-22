@@ -176,11 +176,13 @@ class GnubgEngine:
         log.debug("gnubg rollout output:\n%s", output)
 
         all_moves = _parse_moves(output)
-        # Prefer rollout-method results over the initial hint evaluation
-        rollout_moves = [m for m in all_moves if m.method == "Rollout"]
-        log.info("gnubg rollout: %d total move lines parsed, %d rollout-method",
+        # Rollout result lines carry a standard error "(0.003)" after the equity;
+        # hint lines do not.  Prefer rollout results; fall back to hint if none found.
+        rollout_moves = [m for m in all_moves if m.std_error > 0 or m.method == "Rollout"]
+        log.info("gnubg rollout: %d total move lines parsed, %d with rollout SE",
                  len(all_moves), len(rollout_moves))
         moves = rollout_moves if rollout_moves else all_moves
+        # _enrich_std_errors handles any format variant where SE isn't inline
         _enrich_std_errors(output, moves)
 
         cube = _parse_cube_action(output)
@@ -213,11 +215,15 @@ class GnubgEngine:
 
 # ── Output parsing ────────────────────────────────────────────────────────────
 
-# Matches lines like:
+# Matches hint lines like:
 #   " 1. Eval           13/11 6/5                      Eq.: +0.156"
 #   " 1. Cubeful 0-ply  8/5 6/5                        Eq.: +0.200"
+# And rollout lines (no method label, SE in parens) like:
+#   " 1.  13/11 6/5*                                   Eq.: +0.185 ( 0.003)"
+# Group 4 captures the SE when present — its presence identifies rollout results.
 _MOVE_RE = re.compile(
-    r"^\s*(\d+)\.\s+(.+?)\s{2,}Eq\.:\s*([+-]?\d+\.\d+)",
+    r"^\s*(\d+)\.\s+(.+?)\s{2,}Eq\.:\s*([+-]?\d+\.\d+)"
+    r"(?:\s+\(\s*(\d+\.\d+)\s*\))?",
     re.MULTILINE,
 )
 
@@ -285,8 +291,10 @@ def _parse_moves(text: str) -> list[Move]:
             if pm:
                 prob = pm.group(1).strip()
 
+        std_error = float(m.group(4)) if m.group(4) else 0.0
         moves.append(Move(rank=rank, method=method, notation=notation,
-                          equity=equity, probabilities=prob))
+                          equity=equity, probabilities=prob,
+                          std_error=std_error))
     return moves
 
 
