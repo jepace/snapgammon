@@ -266,6 +266,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const row = e.target.closest('[data-notation]');
     if (row) onMoveClick(row);
   });
+  document.getElementById('rollout-content')?.addEventListener('click', e => {
+    const row = e.target.closest('[data-notation]');
+    if (row) onMoveClick(row);
+  });
 });
 
 function applyForm(f) {
