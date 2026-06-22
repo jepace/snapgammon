@@ -128,8 +128,12 @@ class GnubgEngine:
                               win_probs=win_probs,
                               raw_output=output)
 
-    def rollout(self, gnubg_id: str, trials: int = 10368, timeout: int = 7200) -> AnalysisResult:
-        """Roll out all top moves for a position via gnubg."""
+    def rollout(self, gnubg_id: str, trials: int = 10368, timeout: int = 7200,
+                top_n: int | None = 3) -> AnalysisResult:
+        """Roll out top moves for a position via gnubg.
+
+        top_n: how many hint candidates to roll out (None = all).  Default 3.
+        """
         parts = gnubg_id.split(":")
         if len(parts) != 2:
             raise ValueError(f"Expected 'posid:matchid', got: {gnubg_id!r}")
@@ -148,16 +152,25 @@ class GnubgEngine:
         #   set rollout jsd stop on
         #   set rollout jsd minimumgames 144
         #   set rollout jsd limit 2.33
+
+        # "rollout 1 2 3" tells gnubg to roll out only those ranked candidates.
+        # Without args it rolls all hint candidates (up to 16 with current filters).
+        if top_n is None:
+            rollout_cmd = "rollout"
+        else:
+            rollout_cmd = "rollout " + " ".join(str(i) for i in range(1, top_n + 1))
+
         commands = "\n".join([
             f"set rollout trials {trials}",
             f"set matchid {match_id}",
             f"set board {position_id}",
             "hint",
-            "rollout",
+            rollout_cmd,
             "quit",
         ]) + "\n"
 
-        log.info("gnubg: starting rollout (%d trials) for %s", trials, gnubg_id)
+        log.info("gnubg: starting rollout (%d trials, top_n=%s) for %s",
+                 trials, top_n, gnubg_id)
         try:
             proc = subprocess.run(
                 [self._path, "--tty"],
@@ -177,13 +190,15 @@ class GnubgEngine:
         all_moves = _parse_moves(output)
         # Prefer rollout-method results over the initial hint evaluation
         rollout_moves = [m for m in all_moves if m.method == "Rollout"]
+        log.info("gnubg rollout: %d total move lines parsed, %d rollout-method",
+                 len(all_moves), len(rollout_moves))
         moves = rollout_moves if rollout_moves else all_moves
         _enrich_std_errors(output, moves)
 
         cube = _parse_cube_action(output)
         cube_eqs = _parse_cube_equities(output)
         cl_eq, cl_plies, win_probs = _parse_cubeless(output)
-        log.info("gnubg rollout: %d moves parsed, cube_action=%r", len(moves), cube)
+        log.info("gnubg rollout: %d moves final, cube_action=%r", len(moves), cube)
         # A cube-decision position (no dice) legitimately has no chequer moves —
         # only cube analysis. Only warn when nothing at all came back.
         if not moves and not cube:
