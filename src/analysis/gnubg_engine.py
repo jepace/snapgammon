@@ -76,8 +76,9 @@ class GnubgEngine:
             "set evaluation cubedecision evaluation noise 0.000",
             "set evaluation chequerplay evaluation deterministic on",
             "set evaluation cubedecision evaluation deterministic on",
-            "set evaluation chequerplay evaluation candidates 0",
-            "set evaluation cubedecision evaluation candidates 0",
+            # Use analysis-level move filters (16 candidates / 0.32 equity)
+            # rather than the narrower evaluation defaults (8 / 0.16)
+            "set eval sameasanalysis on",
             f"set evaluation chequerplay evaluation plies {plies}",
             f"set evaluation cubedecision evaluation plies {plies}",
             f"set matchid {match_id}",
@@ -132,10 +133,9 @@ class GnubgEngine:
             "set rollout varredn on",
             "set rollout quasirandom on",
             "set rollout cube-equal-chequer on",
+            "set rollout truncation enable off",
             "set rollout bearofftruncation exact on",
             "set rollout bearofftruncation onesided on",
-            "set rollout truncation enable on",
-            "set rollout truncation plies 10",
             f"set rollout trials {trials}",
             "set rollout jsd stop on",
             "set rollout jsd minimumgames 144",
