@@ -128,7 +128,7 @@ class GnubgEngine:
                               win_probs=win_probs,
                               raw_output=output)
 
-    def rollout(self, gnubg_id: str, trials: int = 100000, timeout: int = 7200) -> AnalysisResult:
+    def rollout(self, gnubg_id: str, trials: int = 10368, timeout: int = 7200) -> AnalysisResult:
         """Roll out all top moves for a position via gnubg."""
         parts = gnubg_id.split(":")
         if len(parts) != 2:
@@ -137,7 +137,7 @@ class GnubgEngine:
 
         # Rollout quality settings live in ~/.gnubg/gnubgrc on the server:
         #   set threads 10
-        #   set rollout trials 100000
+        #   set rollout trials 10368   (app overrides this per-job anyway)
         #   set rollout cubeful on
         #   set rollout varredn on
         #   set rollout quasirandom on
