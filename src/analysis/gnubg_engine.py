@@ -68,26 +68,25 @@ class GnubgEngine:
             raise ValueError(f"Expected 'posid:matchid', got: {gnubg_id!r}")
         position_id, match_id = parts
 
+        # Hint quality settings live in ~/.gnubg/gnubgrc on the server:
+        #   set evaluation chequerplay evaluation cubeful on
+        #   set evaluation cubedecision evaluation cubeful on
+        #   set evaluation chequerplay evaluation noise 0.000
+        #   set evaluation cubedecision evaluation noise 0.000
+        #   set evaluation chequerplay evaluation deterministic on
+        #   set evaluation cubedecision evaluation deterministic on
+        #   set evaluation movefilter 1 0 0 16 0.32   (16 candidates/0.32 equity,
+        #   set evaluation movefilter 2 0 0 16 0.32    wider than default 8/0.16)
+        #   set evaluation movefilter 2 1 -1 0 0
+        #   set evaluation movefilter 3 0 0 16 0.32
+        #   set evaluation movefilter 3 1 -1 0 0
+        #   set evaluation movefilter 3 2 0 4 0.08
+        #   set evaluation movefilter 4 0 0 16 0.32
+        #   set evaluation movefilter 4 1 -1 0 0
+        #   set evaluation movefilter 4 2 0 4 0.08
+        #   set evaluation movefilter 4 3 -1 0 0
         plies = plies if plies is not None else self._default_plies
         commands = "\n".join([
-            "set evaluation chequerplay evaluation cubeful on",
-            "set evaluation cubedecision evaluation cubeful on",
-            "set evaluation chequerplay evaluation noise 0.000",
-            "set evaluation cubedecision evaluation noise 0.000",
-            "set evaluation chequerplay evaluation deterministic on",
-            "set evaluation cubedecision evaluation deterministic on",
-            # Wider move filters: 16 candidates/0.32 equity (analysis level)
-            # rather than narrower evaluation defaults of 8/0.16
-            "set evaluation movefilter 1 0 0 16 0.32",
-            "set evaluation movefilter 2 0 0 16 0.32",
-            "set evaluation movefilter 2 1 -1 0 0",
-            "set evaluation movefilter 3 0 0 16 0.32",
-            "set evaluation movefilter 3 1 -1 0 0",
-            "set evaluation movefilter 3 2 0 4 0.08",
-            "set evaluation movefilter 4 0 0 16 0.32",
-            "set evaluation movefilter 4 1 -1 0 0",
-            "set evaluation movefilter 4 2 0 4 0.08",
-            "set evaluation movefilter 4 3 -1 0 0",
             f"set evaluation chequerplay evaluation plies {plies}",
             f"set evaluation cubedecision evaluation plies {plies}",
             f"set matchid {match_id}",
@@ -136,19 +135,21 @@ class GnubgEngine:
             raise ValueError(f"Expected 'posid:matchid', got: {gnubg_id!r}")
         position_id, match_id = parts
 
+        # Rollout quality settings live in ~/.gnubg/gnubgrc on the server:
+        #   set threads 10
+        #   set rollout trials 100000
+        #   set rollout cubeful on
+        #   set rollout varredn on
+        #   set rollout quasirandom on
+        #   set rollout cube-equal-chequer on
+        #   set rollout truncation enable off
+        #   set rollout bearofftruncation exact on
+        #   set rollout bearofftruncation onesided on
+        #   set rollout jsd stop on
+        #   set rollout jsd minimumgames 144
+        #   set rollout jsd limit 2.33
         commands = "\n".join([
-            "set threads 10",
-            "set rollout cubeful on",
-            "set rollout varredn on",
-            "set rollout quasirandom on",
-            "set rollout cube-equal-chequer on",
-            "set rollout truncation enable off",
-            "set rollout bearofftruncation exact on",
-            "set rollout bearofftruncation onesided on",
             f"set rollout trials {trials}",
-            "set rollout jsd stop on",
-            "set rollout jsd minimumgames 144",
-            "set rollout jsd limit 2.33",
             f"set matchid {match_id}",
             f"set board {position_id}",
             "hint",
