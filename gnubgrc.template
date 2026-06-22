@@ -21,6 +21,12 @@ set rollout truncation enable yes
 set rollout truncation ply 7
 set rollout bearofftruncation enable yes
 
+# ── Position database ────────────────────────────────────────────────
+# Persists evaluated positions to disk so rollouts accumulate over time
+# and benefit future hints/rollouts on related positions.
+set database on
+set database path ~/.gnubg/gnubg.db
+
 # ── In-memory position cache ─────────────────────────────────────────
 # Caches evaluated positions for the duration of a session.
 # 8M entries ~= a few hundred MB; tune down if RAM is tight.
