@@ -117,7 +117,7 @@ class GnubgEngine:
                               win_probs=win_probs,
                               raw_output=output)
 
-    def rollout(self, gnubg_id: str, trials: int = 20000, timeout: int = 7200) -> AnalysisResult:
+    def rollout(self, gnubg_id: str, trials: int = 100000, timeout: int = 7200) -> AnalysisResult:
         """Roll out all top moves for a position via gnubg."""
         parts = gnubg_id.split(":")
         if len(parts) != 2:
@@ -125,14 +125,21 @@ class GnubgEngine:
         position_id, match_id = parts
 
         commands = "\n".join([
+            "set threads 12",
             "set evaluation chequerplay evaluation plies 2",
             "set evaluation cubedecision evaluation plies 2",
+            "set evaluation chequerplay evaluation cubeful yes",
+            "set evaluation cubedecision evaluation cubeful yes",
             f"set rollout trials {trials}",
             "set rollout variance-reduction yes",
+            "set rollout quasirandom yes",
             "set rollout cube-equal-chequer yes",
             "set rollout truncation enable yes",
             "set rollout truncation ply 7",
             "set rollout bearofftruncation enable yes",
+            "set rollout jsd stop yes",
+            "set rollout jsd minimumgames 144",
+            "set rollout jsd limit 2.33",
             f"set matchid {match_id}",
             f"set board {position_id}",
             "hint",

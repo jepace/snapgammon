@@ -13,15 +13,26 @@ set evaluation cubedecision noise 0.000000
 set evaluation chequerplay evaluation candidates 0
 set evaluation cubedecision evaluation candidates 0
 
+# ── Threads ───────────────────────────────────────────────────────────
+set threads 12
+
 # ── Rollout defaults ─────────────────────────────────────────────────
-set rollout trials 20000
+set rollout trials 100000
 set rollout variance-reduction yes
+set rollout quasirandom yes
 set rollout cube-equal-chequer yes
 set rollout truncation enable yes
 set rollout truncation ply 7
 set rollout bearofftruncation enable yes
+# JSD early stopping: drop clearly-inferior moves before full trial count
+set rollout jsd stop yes
+set rollout jsd minimumgames 144
+set rollout jsd limit 2.33
+
+# ── Evaluation (cubeful NN for all analysis) ──────────────────────────
+set evaluation chequerplay evaluation cubeful yes
+set evaluation cubedecision evaluation cubeful yes
 
 # ── In-memory position cache ─────────────────────────────────────────
-# Caches evaluated positions for the duration of a session.
-# 8M entries ~= a few hundred MB; tune down if RAM is tight.
-set cache 8000000
+# With 64GB RAM, a large cache pays off across a long rollout session.
+set cache 40000000

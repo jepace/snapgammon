@@ -327,7 +327,7 @@ def _run_rollout(job_id: str) -> None:
                 _update({"rollout_status": "failed"})
                 return
 
-        trials = int(meta.get("rollout_trials", 20000))
+        trials = int(meta.get("rollout_trials", 100000))
         gnubg_id = meta.get("gnubg_id") or ""
         if not gnubg_id:
             try:
@@ -806,7 +806,7 @@ def job_start_rollout(job_id):
         return jsonify(error="No position data — open and save the position first"), 400
 
     data = request.get_json(silent=True) or {}
-    trials = min(max(_safe_int(data.get("trials"), 20000), 1296), 100000)
+    trials = min(max(_safe_int(data.get("trials"), 100000), 1296), 1000000)
 
     with _meta_lock:
         meta = json.loads(meta_path.read_text())
