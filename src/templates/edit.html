@@ -211,6 +211,8 @@
     </div>
     <button id="gnubg-btn" onclick="runGnubgAnalysis()"
             style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Analyze</button>
+    <button id="rollout-btn" onclick="runRollout()" class="sec"
+            style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Rollout</button>
   </div>
   <div id="analysis-content"></div>
   <div id="rollout-content"></div>
@@ -243,6 +245,22 @@ document.addEventListener('DOMContentLoaded', () => {
   {% endif %}
   {% if job.rollout %}
   renderCachedAnalysis({{ job.rollout | tojson }}, 'Rollout');
+  {% endif %}
+  {% if job.rollout_status %}
+  (function () {
+    const btn = document.getElementById('rollout-btn');
+    if (!btn) return;
+    const st = {{ job.rollout_status | tojson }};
+    if (st === 'done') {
+      btn.textContent = '✅ Rolled out';
+    } else if (st === 'failed') {
+      btn.textContent = '❌ Re-rollout';
+    } else if (st === 'pending' || st === 'running') {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>Rolling…';
+      pollRolloutEditor();
+    }
+  })();
   {% endif %}
   document.getElementById('analysis-content')?.addEventListener('click', e => {
     const row = e.target.closest('[data-notation]');
@@ -659,7 +677,7 @@ async function generateIds() {
 }
 
 async function saveCorrections() {
-  if (!boardResult) return;
+  if (!boardResult) return false;
   const status = document.getElementById('save-status');
   const name     = (document.getElementById('pos-name')?.value || '').trim();
   const notes    = (document.getElementById('pos-notes')?.value || '').trim();
@@ -674,11 +692,78 @@ async function saveCorrections() {
       body: JSON.stringify(payload),
     });
     const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) { status.textContent = data.error || 'Save failed'; status.style.color = '#e05c5c'; return; }
+    if (!resp.ok) { status.textContent = data.error || 'Save failed'; status.style.color = '#e05c5c'; return false; }
     status.textContent = '✓ Saved'; status.style.color = '#4dcc80';
+    return true;
   } catch (e) {
     status.textContent = 'Network error: ' + e.message; status.style.color = '#e05c5c';
+    return false;
   }
+}
+
+// Save the current position first, then roll it out. What's on screen is what
+// gets rolled out — the save clears any stale rollout for a changed position
+// (backend drops cached analysis/rollout when the gnubg ID changes).
+async function runRollout() {
+  if (!boardResult) return;
+  const btn = document.getElementById('rollout-btn');
+  const content = document.getElementById('rollout-content');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Saving…';
+  content.innerHTML = '';
+  const saved = await saveCorrections();
+  if (!saved) {
+    btn.disabled = false; btn.textContent = '🎲 Rollout';
+    content.innerHTML = '<div class="alert error">Could not save the position before rolling out</div>';
+    return;
+  }
+  btn.innerHTML = '<span class="spinner"></span>Queuing…';
+  try {
+    const resp = await fetch(`/job/${currentJobId}/rollout`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({}),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      btn.disabled = false; btn.textContent = '🎲 Rollout';
+      content.innerHTML = `<div class="alert error">${data.error || 'Could not start rollout'}</div>`;
+      return;
+    }
+    if (data.status === 'done' && data.rollout) {
+      renderCachedAnalysis(data.rollout, 'Rollout');
+      btn.disabled = false; btn.textContent = '✅ Rolled out';
+      return;
+    }
+    btn.innerHTML = '<span class="spinner"></span>Rolling…';
+    content.innerHTML = '<div class="alert info"><span class="spinner"></span>Rollout running — this can take a few minutes…</div>';
+    pollRolloutEditor();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = '🎲 Rollout';
+    content.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
+  }
+}
+
+function pollRolloutEditor() {
+  const btn = document.getElementById('rollout-btn');
+  const content = document.getElementById('rollout-content');
+  const timer = setInterval(async () => {
+    try {
+      const resp = await fetch(`/job/${currentJobId}/rollout-status`);
+      const data = await resp.json();
+      if (data.status === 'running') {
+        btn.innerHTML = '<span class="spinner"></span>Rolling…';
+      } else if (data.status === 'done') {
+        clearInterval(timer);
+        btn.disabled = false; btn.textContent = '✅ Rolled out';
+        if (data.rollout) renderCachedAnalysis(data.rollout, 'Rollout');
+        else content.innerHTML = '';
+      } else if (data.status === 'failed') {
+        clearInterval(timer);
+        btn.disabled = false; btn.textContent = '❌ Re-rollout';
+        content.innerHTML = '<div class="alert error">Rollout failed — please try again</div>';
+      }
+    } catch (e) { /* network blip — keep polling */ }
+  }, 5000);
 }
 
 function cubeHtml(action, equities, data) {

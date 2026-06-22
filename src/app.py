@@ -705,14 +705,25 @@ def job_save_result(job_id):
         except (json.JSONDecodeError, OSError):
             return jsonify(error="Job metadata is unavailable"), 500
 
+        # Canonical, portable position record — the IDs encode board+cube+dice+
+        # scores+turn. Stored alongside the structured data the editor uses.
+        new_gnubg_id = str(data.get("gnubg_id", ""))[:120]
+        old_gnubg_id = meta.get("gnubg_id", "")
+        # If the position itself changed, any cached analysis/rollout is now for
+        # a different board — drop it so a fresh request re-runs gnubg rather
+        # than returning stale results.
+        if new_gnubg_id and new_gnubg_id != old_gnubg_id:
+            for stale in ("analysis", "rollout", "rollout_status",
+                          "rollout_trials", "rollout_queued_at",
+                          "rollout_started_at", "rollout_finished_at"):
+                meta.pop(stale, None)
+
         meta["result"] = result
         meta["name"] = name
         meta["notes"] = notes
         meta["form"] = form
-        # Canonical, portable position record — the IDs encode board+cube+dice+
-        # scores+turn. Stored alongside the structured data the editor uses.
         meta["xgid"] = str(data.get("xgid", ""))[:120]
-        meta["gnubg_id"] = str(data.get("gnubg_id", ""))[:120]
+        meta["gnubg_id"] = new_gnubg_id
         meta["corrected"] = True
         meta["corrected_at"] = _now()
 
@@ -730,6 +741,11 @@ def job_save_result(job_id):
         if job is not None:
             job["result"] = result
             job["corrected"] = True
+            if new_gnubg_id and new_gnubg_id != old_gnubg_id:
+                for stale in ("analysis", "rollout", "rollout_status",
+                              "rollout_trials", "rollout_queued_at",
+                              "rollout_started_at", "rollout_finished_at"):
+                    job.pop(stale, None)
 
     log.info("Job %s: corrections saved", job_id[:8])
     return jsonify(ok=True)
