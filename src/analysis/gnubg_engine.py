@@ -128,12 +128,8 @@ class GnubgEngine:
                               win_probs=win_probs,
                               raw_output=output)
 
-    def rollout(self, gnubg_id: str, trials: int = 10368, timeout: int = 7200,
-                top_n: int | None = 3) -> AnalysisResult:
-        """Roll out top moves for a position via gnubg.
-
-        top_n: how many hint candidates to roll out (None = all).  Default 3.
-        """
+    def rollout(self, gnubg_id: str, trials: int = 10368, timeout: int = 7200) -> AnalysisResult:
+        """Roll out all hint candidates for a position via gnubg."""
         parts = gnubg_id.split(":")
         if len(parts) != 2:
             raise ValueError(f"Expected 'posid:matchid', got: {gnubg_id!r}")
@@ -153,24 +149,16 @@ class GnubgEngine:
         #   set rollout jsd minimumgames 144
         #   set rollout jsd limit 2.33
 
-        # "rollout 1 2 3" tells gnubg to roll out only those ranked candidates.
-        # Without args it rolls all hint candidates (up to 16 with current filters).
-        if top_n is None:
-            rollout_cmd = "rollout"
-        else:
-            rollout_cmd = "rollout " + " ".join(str(i) for i in range(1, top_n + 1))
-
         commands = "\n".join([
             f"set rollout trials {trials}",
             f"set matchid {match_id}",
             f"set board {position_id}",
             "hint",
-            rollout_cmd,
+            "rollout",
             "quit",
         ]) + "\n"
 
-        log.info("gnubg: starting rollout (%d trials, top_n=%s) for %s",
-                 trials, top_n, gnubg_id)
+        log.info("gnubg: starting rollout (%d trials) for %s", trials, gnubg_id)
         try:
             proc = subprocess.run(
                 [self._path, "--tty"],

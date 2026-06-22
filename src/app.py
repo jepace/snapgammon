@@ -328,8 +328,6 @@ def _run_rollout(job_id: str) -> None:
                 return
 
         trials = int(meta.get("rollout_trials", 10368))
-        top_n = meta.get("rollout_top_n")
-        top_n = int(top_n) if top_n is not None else 3
         gnubg_id = meta.get("gnubg_id") or ""
         if not gnubg_id:
             try:
@@ -344,7 +342,7 @@ def _run_rollout(job_id: str) -> None:
             _update({"rollout_status": "failed"})
             return
 
-        analysis = engine.rollout(gnubg_id, trials=trials, timeout=7200, top_n=top_n)
+        analysis = engine.rollout(gnubg_id, trials=trials, timeout=7200)
 
         rollout = {
             "moves": [
@@ -716,7 +714,7 @@ def job_save_result(job_id):
         # than returning stale results.
         if new_gnubg_id and new_gnubg_id != old_gnubg_id:
             for stale in ("analysis", "rollout", "rollout_status",
-                          "rollout_trials", "rollout_top_n", "rollout_queued_at",
+                          "rollout_trials", "rollout_queued_at",
                           "rollout_started_at", "rollout_finished_at"):
                 meta.pop(stale, None)
 
@@ -827,14 +825,11 @@ def job_start_rollout(job_id):
     # Default 10368 = 1296 × 8 — a multiple of 1296 so quasi-random dice rotate
     # evenly. Plenty of precision with variance reduction + JSD stop on.
     trials = min(max(_safe_int(data.get("trials"), 10368), 1296), 1000000)
-    top_n_raw = data.get("top_n")
-    top_n = min(max(int(top_n_raw), 1), 16) if top_n_raw is not None else 3
 
     with _meta_lock:
         meta = json.loads(meta_path.read_text())
         meta["rollout_status"] = "pending"
         meta["rollout_trials"] = trials
-        meta["rollout_top_n"] = top_n
         meta["rollout_queued_at"] = _now()
         tmp = meta_path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(meta, indent=2))
@@ -844,7 +839,6 @@ def job_start_rollout(job_id):
         if job is not None:
             job["rollout_status"] = "pending"
             job["rollout_trials"] = trials
-            job["rollout_top_n"] = top_n
 
     with _rollout_lock:
         if job_id not in _rollout_threads:
