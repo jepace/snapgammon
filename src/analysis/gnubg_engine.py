@@ -137,7 +137,7 @@ class GnubgEngine:
         position_id, match_id = parts
 
         commands = "\n".join([
-            "set threads 12",
+            "set threads 10",
             "set rollout cubeful on",
             "set rollout varredn on",
             "set rollout quasirandom on",
