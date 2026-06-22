@@ -70,6 +70,14 @@ class GnubgEngine:
 
         plies = plies if plies is not None else self._default_plies
         commands = "\n".join([
+            "set evaluation chequerplay evaluation cubeful on",
+            "set evaluation cubedecision evaluation cubeful on",
+            "set evaluation chequerplay evaluation noise 0.000",
+            "set evaluation cubedecision evaluation noise 0.000",
+            "set evaluation chequerplay evaluation deterministic on",
+            "set evaluation cubedecision evaluation deterministic on",
+            "set evaluation chequerplay evaluation candidates 0",
+            "set evaluation cubedecision evaluation candidates 0",
             f"set evaluation chequerplay evaluation plies {plies}",
             f"set evaluation cubedecision evaluation plies {plies}",
             f"set matchid {match_id}",
@@ -120,6 +128,14 @@ class GnubgEngine:
 
         commands = "\n".join([
             "set threads 12",
+            "set rollout cubeful on",
+            "set rollout varredn on",
+            "set rollout quasirandom on",
+            "set rollout cube-equal-chequer on",
+            "set rollout bearofftruncation exact on",
+            "set rollout bearofftruncation onesided on",
+            "set rollout truncation enable on",
+            "set rollout truncation plies 10",
             f"set rollout trials {trials}",
             "set rollout jsd stop on",
             "set rollout jsd minimumgames 144",
