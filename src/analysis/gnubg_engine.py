@@ -183,8 +183,10 @@ class GnubgEngine:
         cube = _parse_cube_action(output)
         cube_eqs = _parse_cube_equities(output)
         cl_eq, cl_plies, win_probs = _parse_cubeless(output)
-        log.info("gnubg rollout: %d moves parsed", len(moves))
-        if not moves:
+        log.info("gnubg rollout: %d moves parsed, cube_action=%r", len(moves), cube)
+        # A cube-decision position (no dice) legitimately has no chequer moves —
+        # only cube analysis. Only warn when nothing at all came back.
+        if not moves and not cube:
             log.warning("gnubg rollout: no moves parsed — raw output:\n%s", output)
 
         return AnalysisResult(
