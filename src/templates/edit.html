@@ -162,15 +162,15 @@
     <div style="flex:1">
       <label>Name</label>
       <input type="text" id="pos-name" maxlength="80" placeholder="e.g. tricky 6-1 bear-off"
-             value="{{ job.name or '' }}">
+             value="{{ job.name or '' }}" oninput="markDirty()">
     </div>
-    <button onclick="saveCorrections()"
+    <button id="save-btn" onclick="saveCorrections()"
             style="width:auto;padding:.5rem 1rem;margin:0">💾 Save</button>
   </div>
   <div style="margin-top:.5rem">
     <label>Notes</label>
     <textarea id="pos-notes" maxlength="1000" rows="2"
-              placeholder="Optional notes about this position…"
+              placeholder="Optional notes about this position…" oninput="markDirty()"
               style="width:100%;padding:.5rem .7rem;background:#1a1a1a;border:1px solid #444;border-radius:5px;color:#e8e8e8;font-size:.85rem;resize:vertical;font-family:inherit">{{ job.notes or '' }}</textarea>
   </div>
   <div id="save-status" style="font-size:.85rem;margin-top:.3rem"></div>
@@ -429,6 +429,7 @@ function onPositionEdit(e) {
   updatePipCounts();
   _clearMoveSelection();
   generateIds();
+  markDirty();
 }
 
 function calcPips(result) {
@@ -632,8 +633,27 @@ function onCubeOwnerChange(el) {
 }
 
 function onFormChange() {
-  if (boardResult) { _clearMoveSelection(); generateIds(); }
+  if (boardResult) { _clearMoveSelection(); generateIds(); markDirty(); }
 }
+
+// ── Unsaved-changes tracking ──────────────────────────────────────────────
+let _dirty = false;
+function markDirty() {
+  if (_dirty) return;
+  _dirty = true;
+  const btn = document.getElementById('save-btn');
+  if (btn) { btn.textContent = '💾 Save changes'; btn.style.background = '#c8920f'; }
+  const status = document.getElementById('save-status');
+  if (status) { status.textContent = '● Unsaved changes'; status.style.color = '#ffc830'; }
+}
+function clearDirty() {
+  _dirty = false;
+  const btn = document.getElementById('save-btn');
+  if (btn) { btn.textContent = '💾 Save'; btn.style.background = ''; }
+}
+window.addEventListener('beforeunload', e => {
+  if (_dirty) { e.preventDefault(); e.returnValue = ''; }
+});
 
 function formPayload(includeAnalysis = false) {
   const diceEl = document.getElementById('dice_input');
@@ -693,6 +713,7 @@ async function saveCorrections() {
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) { status.textContent = data.error || 'Save failed'; status.style.color = '#e05c5c'; return false; }
+    clearDirty();
     status.textContent = '✓ Saved'; status.style.color = '#4dcc80';
     return true;
   } catch (e) {
