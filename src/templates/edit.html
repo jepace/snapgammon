@@ -705,7 +705,7 @@ async function saveCorrections() {
 function winProbsLine(win_probs) {
   if (!win_probs || win_probs.length !== 6) return '';
   const [w, wg, wbg, l, lg, lbg] = win_probs.map(p => (p * 100).toFixed(1));
-  return `<div style="font-size:.78rem;color:#888;font-family:monospace;margin-bottom:.5rem">` +
+  return `<div style="font-size:.85rem;color:#aaa;font-family:monospace;margin-bottom:.5rem">` +
          `W ${w}%  G ${wg}%  BG ${wbg}%&nbsp;&nbsp;/&nbsp;&nbsp;L ${l}%  G ${lg}%  BG ${lbg}%</div>`;
 }
 
@@ -713,7 +713,7 @@ function cubeHtml(action, equities, data) {
   let h = '';
   if (data && data.cubeless_equity != null) {
     const eq = (data.cubeless_equity >= 0 ? '+' : '') + data.cubeless_equity.toFixed(3);
-    h += `<div style="font-size:.8rem;color:#888;margin-bottom:.2rem">${data.cubeless_plies}-ply cubeless equity: <span style="font-family:monospace;color:#c8e6d4">${eq}</span></div>`;
+    h += `<div style="font-size:.9rem;color:#aaa;margin-bottom:.2rem">${data.cubeless_plies}-ply cubeless equity: <span style="font-family:monospace;color:#c8e6d4">${eq}</span></div>`;
   }
   if (data) h += winProbsLine(data.win_probs);
   if (equities && equities.length) {
