@@ -1,54 +1,61 @@
-"""gnubg Python-mode wrapper.
+"""gnubg text-mode wrapper.
 
-Uses gnubg's built-in Python interpreter (gnubg -p) so analysis results
-arrive as structured JSON rather than terminal text that needs regex parsing.
+Pipes commands to `gnubg --tty -q` via stdin and parses the text output.
+This is necessary because gnubg's embedded Python API (`gnubg -p`) does not
+honour the ply setting in gnubg.hint() — it ignores `set evaluation ... plies`
+and returns stale cached results regardless of what was requested.
 
-gnubg -p runs a Python script inside gnubg's embedded interpreter; the
-gnubg module exposes hint(), evaluate(), etc. which return Python dicts.
+The text interface correctly evaluates at 0–4 ply (gnubg's static maximum;
+setting 5+ falls back silently to 4-ply).
 
-Two analysis paths, chosen automatically:
-- Move (chequer) decisions — dice rolled: gnubg.hint() returns ranked moves
-  with per-move win/gammon/backgammon probabilities.
-- Cube decisions — no dice: gnubg.hint() raises ("not yet implemented"), so we
-  fall back to gnubg.evaluate() (cubeless win probs + equity) and
-  gnubg.cfevaluate() (no-double / double-take / double-pass equities and the
-  recommended cube action).
+Two analysis paths, chosen automatically from the output:
+- Move (chequer) decisions — dice rolled: ranked moves with win probabilities.
+- Cube decisions — no dice: gnubg outputs "Cube analysis" with cubeless
+  equity, win probs, and cubeful equities per action.
 """
 
-import json
 import logging
-import os
+import re
 import subprocess
-import tempfile
 from dataclasses import dataclass, field
 
 log = logging.getLogger(__name__)
 
-_SENTINEL = "<<<GNUBG_RESULT>>>"
-
-# Script template run inside gnubg -p.  Named format args are filled in by
-# Python, NOT by gnubg — gnubg never sees the placeholders.  Literal braces in
-# the script body are doubled so str.format leaves them intact.
-_ANALYZE_SCRIPT = """\
-import gnubg, json, sys
-gnubg.command('set evaluation chequerplay evaluation plies {plies}')
-gnubg.command('set evaluation cubedecision evaluation plies {plies}')
-gnubg.command('set matchid {match_id}')
-gnubg.command('set board {position_id}')
-try:
-    _payload = {{"kind": "chequer", "hint": gnubg.hint()}}
-except Exception:
-    # gnubg.hint() raises for cube decisions; the cube evaluators work without dice.
-    _payload = {{
-        "kind": "cube",
-        "evaluate": list(gnubg.evaluate()),
-        "cfevaluate": list(gnubg.cfevaluate()),
-        "plies": {plies},
-    }}
-sys.stdout.write('{sentinel}' + json.dumps(_payload))
-sys.stdout.flush()
+_COMMANDS = """\
+set evaluation chequerplay evaluation plies {plies}
+set evaluation cubedecision evaluation plies {plies}
+set matchid {match_id}
+set board {position_id}
+hint
+quit
 """
 
+# ── Regex patterns ─────────────────────────────────────────────────────────────
+
+# "    1. Cubeful 4-ply    6/1*                         Eq.: +1.153"
+_MOVE_RE = re.compile(
+    r'^\s+(\d+)\.\s+Cubeful\s+\S+\s+(.+?)\s{2,}Eq\.: ([+-][\d.]+)'
+)
+
+# "       0.781 0.354 0.011 - 0.219 0.027 0.001"
+_PROBS_RE = re.compile(
+    r'^\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+-\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)'
+)
+
+# "4-ply cubeless equity +0.076 (Money: +0.077)"
+_CUBELESS_EQ_RE = re.compile(r'cubeless equity ([+-][\d.]+)')
+
+# "1. No double           +0.113"
+# "2. Double, pass        +1.000  (+0.887)"
+_CUBE_EQ_RE = re.compile(
+    r'^\s*\d+\.\s+(No double|Double, take|Double, pass)\s+([+-][\d.]+)'
+)
+
+# "Proper cube action: No double, take (24.0%)"
+_CUBE_ACTION_RE = re.compile(r'Proper cube action:\s+(.+)')
+
+
+# ── Data classes ───────────────────────────────────────────────────────────────
 
 @dataclass
 class Move:
@@ -70,48 +77,35 @@ class AnalysisResult:
     moves: list[Move] = field(default_factory=list)
     cube_action: str = ""
     cube_equities: list[CubeEquity] = field(default_factory=list)
-    cube_optimal_equity: float | None = None  # cf[0]: gnubg's optimal cubeful equity
+    cube_optimal_equity: float | None = None  # equity of the recommended action
     cubeless_equity: float | None = None
     cubeless_plies: int = 0
     win_probs: list[float] = field(default_factory=list)  # W Wg Wbg L Lg Lbg
 
 
+# ── Engine ─────────────────────────────────────────────────────────────────────
+
 class GnubgEngine:
-    def __init__(self, gnubg_path: str = "gnubg", default_plies: int = 2):
+    def __init__(self, gnubg_path: str = "gnubg", default_plies: int = 4):
         self._path = gnubg_path
         self._default_plies = default_plies
 
-    # ── internal ──────────────────────────────────────────────────────────────
-
-    def _run_script(self, script: str, timeout: int = 120) -> dict:
-        """Write script to a temp file, run gnubg -p on it, return parsed JSON."""
-        fd, path = tempfile.mkstemp(suffix=".py", prefix="snapgammon_gnubg_")
+    def _run(self, commands: str, timeout: int = 120) -> str:
+        """Pipe commands to gnubg --tty -q and return stdout."""
         try:
-            os.close(fd)
-            with open(path, "w") as f:
-                f.write(script)
-            try:
-                proc = subprocess.run(
-                    [self._path, "-p", path],
-                    capture_output=True, text=True, timeout=timeout,
-                )
-            except FileNotFoundError:
-                raise RuntimeError(f"gnubg not found at {self._path!r}")
-            except subprocess.TimeoutExpired:
-                raise TimeoutError(f"gnubg timed out after {timeout}s")
-
-            raw = proc.stdout
-            log.debug("gnubg raw output length: %d", len(raw))
-            idx = raw.find(_SENTINEL)
-            if idx == -1:
-                log.warning("gnubg: result sentinel missing; stdout[:500]=%r", raw[:500])
-                return {}
-            return json.loads(raw[idx + len(_SENTINEL):])
-        finally:
-            if os.path.exists(path):
-                os.unlink(path)
-
-    # ── public API ────────────────────────────────────────────────────────────
+            proc = subprocess.run(
+                [self._path, "--tty", "-q"],
+                input=commands,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except FileNotFoundError:
+            raise RuntimeError(f"gnubg not found at {self._path!r}")
+        except subprocess.TimeoutExpired:
+            raise TimeoutError(f"gnubg timed out after {timeout}s")
+        log.debug("gnubg stdout length: %d", len(proc.stdout))
+        return proc.stdout
 
     def analyze(self, gnubg_id: str, plies: int | None = None) -> AnalysisResult:
         """Analyze a position given a '<position_id>:<match_id>' string."""
@@ -120,105 +114,106 @@ class GnubgEngine:
             raise ValueError(f"Expected 'posid:matchid', got: {gnubg_id!r}")
         position_id, match_id = parts
         plies = plies if plies is not None else self._default_plies
+        plies = min(max(plies, 0), 4)  # 4 is gnubg's effective static maximum
 
-        script = _ANALYZE_SCRIPT.format(
-            plies=plies,
-            match_id=match_id,
-            position_id=position_id,
-            sentinel=_SENTINEL,
+        commands = _COMMANDS.format(
+            plies=plies, match_id=match_id, position_id=position_id,
         )
 
         log.info("gnubg: analyzing %s at %d plies", gnubg_id, plies)
-        data = self._run_script(script, timeout=120)
-        if not data:
-            log.warning("gnubg: empty result for %s", gnubg_id)
+        output = self._run(commands)
+
+        if not output.strip():
+            log.warning("gnubg: empty output for %s", gnubg_id)
             return AnalysisResult()
 
-        result = _payload_to_result(data)
+        result = _parse(output, plies)
         log.info("gnubg: %d moves, cube_action=%r", len(result.moves), result.cube_action)
         if not result.moves and not result.cube_action:
             log.warning("gnubg: no moves or cube action for %s", gnubg_id)
         return result
 
 
-# ── Conversion from gnubg.hint() JSON to AnalysisResult ──────────────────────
+# ── Parsing ────────────────────────────────────────────────────────────────────
 
-def _probs_str(probs: list[float]) -> str:
-    """Format [W, Wg, Wbg, Lg, Lbg] → '0.301 0.057 0.002 - 0.699 0.382 0.007'."""
-    if len(probs) < 5:
-        return ""
-    w, wg, wbg, lg, lbg = probs[0], probs[1], probs[2], probs[3], probs[4]
-    l = 1.0 - w
+def _probs_str(vals: list[float]) -> str:
+    w, wg, wbg, l, lg, lbg = vals
     return f"{w:.3f} {wg:.3f} {wbg:.3f} - {l:.3f} {lg:.3f} {lbg:.3f}"
 
 
-def _payload_to_result(data: dict) -> AnalysisResult:
-    """Dispatch the script payload to the matching converter."""
-    kind = data.get("kind")
-    if kind == "chequer":
-        return _chequer_to_result(data.get("hint") or {})
-    if kind == "cube":
-        return _cube_to_result(
-            data.get("evaluate") or [],
-            data.get("cfevaluate") or [],
-            int(data.get("plies", 0)),
-        )
-    log.warning("gnubg: unknown payload kind %r", kind)
-    return AnalysisResult()
+def _parse(output: str, plies: int) -> AnalysisResult:
+    if "Cube analysis" in output:
+        return _parse_cube(output, plies)
+    return _parse_chequer(output, plies)
 
 
-def _chequer_to_result(hint: dict) -> AnalysisResult:
-    """Convert a gnubg.hint() chequer dict into ranked moves + win probs."""
-    moves = []
+def _parse_chequer(output: str, plies: int) -> AnalysisResult:
+    moves: list[Move] = []
     win_probs: list[float] = []
-    plies = 0
+    lines = output.splitlines()
 
-    for h in hint.get("hint", []):
-        rank = h.get("movenum", 0)
-        equity = h.get("equity", 0.0)
-        ctx = h.get("context", {})
-        probs = (h.get("details") or {}).get("probs", [])  # [W, Wg, Wbg, Lg, Lbg]
-
-        if not plies:
-            plies = ctx.get("plies", 0)
-
-        if rank == 1 and len(probs) >= 5:
-            w = probs[0]
-            win_probs = [w, probs[1], probs[2], 1.0 - w, probs[3], probs[4]]
-
+    for i, line in enumerate(lines):
+        m = _MOVE_RE.match(line)
+        if not m:
+            continue
+        rank = int(m.group(1))
+        notation = m.group(2).strip()
+        equity = float(m.group(3))
+        probs: list[float] = []
+        if i + 1 < len(lines):
+            pm = _PROBS_RE.match(lines[i + 1])
+            if pm:
+                probs = [float(pm.group(k)) for k in range(1, 7)]
+        if rank == 1 and probs:
+            win_probs = probs
         moves.append(Move(
-            rank=rank, notation=h.get("move", ""), equity=equity,
-            probabilities=_probs_str(probs),
+            rank=rank,
+            notation=notation,
+            equity=equity,
+            probabilities=_probs_str(probs) if probs else "",
         ))
 
     return AnalysisResult(moves=moves, win_probs=win_probs, cubeless_plies=plies)
 
 
-def _cube_to_result(ev: list[float], cf: list[float], plies: int) -> AnalysisResult:
-    """Convert gnubg.evaluate()/cfevaluate() output into a cube-decision result.
-
-    ev = [P(win), P(winG), P(winBG), P(loseG), P(loseBG), cubeless_equity]
-    cf = [optimal, nodouble, take, drop, recommendation_int, recommendation_text]
-         (all cubeful money equities from the on-roll player's perspective)
-    """
+def _parse_cube(output: str, plies: int) -> AnalysisResult:
+    cubeless_equity: float | None = None
     win_probs: list[float] = []
-    cubeless_equity = None
-    if len(ev) >= 6:
-        w = ev[0]
-        win_probs = [w, ev[1], ev[2], 1.0 - w, ev[3], ev[4]]
-        cubeless_equity = ev[5]
-
+    equities: dict[str, float] = {}
     cube_action = ""
-    cube_equities: list[CubeEquity] = []
-    cube_optimal_equity = None
-    if len(cf) >= 6:
-        cube_optimal_equity = cf[0]
-        cube_action = str(cf[5])
-        cube_equities = [
-            CubeEquity(rank=1, action="No double", equity=cf[1]),
-            CubeEquity(rank=2, action="Double, take", equity=cf[2]),
-            CubeEquity(rank=3, action="Double, pass", equity=cf[3]),
-        ]
+    lines = output.splitlines()
+
+    for i, line in enumerate(lines):
+        m = _CUBELESS_EQ_RE.search(line)
+        if m:
+            cubeless_equity = float(m.group(1))
+            if i + 1 < len(lines):
+                pm = _PROBS_RE.match(lines[i + 1])
+                if pm:
+                    win_probs = [float(pm.group(k)) for k in range(1, 7)]
+            continue
+
+        m = _CUBE_EQ_RE.match(line)
+        if m:
+            equities[m.group(1)] = float(m.group(2))
+            continue
+
+        m = _CUBE_ACTION_RE.search(line)
+        if m:
+            cube_action = m.group(1).strip()
+
+    cube_equities = [
+        CubeEquity(rank=r, action=a, equity=equities[a])
+        for r, a in enumerate(["No double", "Double, take", "Double, pass"], 1)
+        if a in equities
+    ]
+
+    # Optimal equity = equity of whichever action gnubg recommends
+    cube_optimal_equity: float | None = None
+    for action in ["No double", "Double, take", "Double, pass"]:
+        if cube_action.startswith(action):
+            cube_optimal_equity = equities.get(action)
+            break
 
     return AnalysisResult(
         cube_action=cube_action,
