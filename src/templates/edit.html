@@ -732,8 +732,7 @@ function renderCachedAnalysis(a, label) {
   const el = document.getElementById('analysis-content');
   if (!el) return;
   let meta = label || '';
-  if (a.trials) meta += (meta ? ' · ' : '') + `${a.trials.toLocaleString()} trials`;
-  else if (a.plies) meta += (meta ? ' · ' : '') + `${a.plies}-ply`;
+  if (a.plies) meta += (meta ? ' · ' : '') + `${a.plies}-ply`;
   if (a.dice && a.dice !== '00') meta = `dice ${a.dice}` + (meta ? ' · ' + meta : '');
   if (a.analyzed_at) {
     const d = new Date(a.analyzed_at);
@@ -745,8 +744,7 @@ function renderCachedAnalysis(a, label) {
     const bestEq = a.moves[0].equity;
     for (const m of a.moves) {
       const medal = m.rank === 1 ? '🥇' : m.rank + '.';
-      const se = m.std_error ? ` ±${m.std_error.toFixed(3)}` : '';
-      const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3) + se;
+      const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
       const err = bestEq - m.equity;
       const color = moveColor(err);
       const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);

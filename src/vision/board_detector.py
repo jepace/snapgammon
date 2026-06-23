@@ -126,9 +126,3 @@ def bgr_to_jpeg_bytes(img, quality: int = 90) -> bytes:
         img = Image.fromarray(img)
     img.save(buf, format="JPEG", quality=quality)
     return buf.getvalue()
-
-
-def bgr_to_pil(img) -> Image.Image:
-    if isinstance(img, Image.Image):
-        return img
-    return Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))

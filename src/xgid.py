@@ -61,22 +61,6 @@ def generate_xgid(board: list[int], match: dict) -> str:
     return f"XGID={pos}:{cube_value}:{cube_owner}:{turn}:{dice}:{p1_score}:{p2_score}:{crawford}:{jacoby}:{match_length}"
 
 
-def starting_position() -> list[int]:
-    """Standard backgammon starting position from player-on-roll's perspective."""
-    board = [0] * 26
-    # Player checkers (positive)
-    board[24] = 2
-    board[13] = 5
-    board[8] = 3
-    board[6] = 5
-    # Opponent checkers (negative)
-    board[1] = -2
-    board[12] = -5
-    board[17] = -3
-    board[19] = -5
-    return board
-
-
 def decode_xgid(xgid_str: str) -> tuple[list[int], dict]:
     """Decode an XGID string into a 26-element board and match dict.
 

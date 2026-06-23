@@ -37,9 +37,7 @@ class Move:
     rank: int
     notation: str
     equity: float
-    method: str = ""
     probabilities: str = ""
-    std_error: float = 0.0
 
 
 @dataclass
@@ -57,7 +55,6 @@ class AnalysisResult:
     cubeless_equity: float | None = None
     cubeless_plies: int = 0
     win_probs: list[float] = field(default_factory=list)  # W Wg Wbg L Lg Lbg
-    raw_output: str = ""
 
 
 class GnubgEngine:
@@ -124,16 +121,6 @@ class GnubgEngine:
             log.warning("gnubg: no moves or cube action for %s", gnubg_id)
         return result
 
-    # kept for API compatibility
-    def alive(self) -> bool:
-        return True
-
-    def close(self) -> None:
-        pass
-
-    def restart(self) -> None:
-        pass
-
 
 # ── Conversion from gnubg.hint() JSON to AnalysisResult ──────────────────────
 
@@ -146,7 +133,7 @@ def _probs_str(probs: list[float]) -> str:
     return f"{w:.3f} {wg:.3f} {wbg:.3f} - {l:.3f} {lg:.3f} {lbg:.3f}"
 
 
-def _hint_to_result(data: dict, method_label: str = "") -> AnalysisResult:
+def _hint_to_result(data: dict) -> AnalysisResult:
     """Convert the dict returned by gnubg.hint() into an AnalysisResult."""
     hint_type = data.get("hinttype", "chequer")
     hints = data.get("hint", [])
@@ -167,17 +154,13 @@ def _hint_to_result(data: dict, method_label: str = "") -> AnalysisResult:
             if not plies:
                 plies = ctx.get("plies", 0)
 
-            method = method_label or h.get("type", "eval")
-            std_error = float(details.get("stderr", 0.0))
-
             if rank == 1 and len(probs) >= 5:
                 w = probs[0]
                 win_probs = [w, probs[1], probs[2], 1.0 - w, probs[3], probs[4]]
 
             moves.append(Move(
                 rank=rank, notation=notation, equity=equity,
-                method=method, probabilities=_probs_str(probs),
-                std_error=std_error,
+                probabilities=_probs_str(probs),
             ))
 
         return AnalysisResult(

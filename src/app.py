@@ -8,6 +8,7 @@ Production notes:
 - Uploads are size-capped via MAX_CONTENT_LENGTH.
 """
 
+import collections
 import json
 import logging
 import os
@@ -81,7 +82,6 @@ _gnubg_lock = threading.Lock()
 # Per-IP rate limiting: maps IP → deque of request timestamps (sliding window).
 _rate_limit: dict[str, "collections.deque[float]"] = {}
 _rate_limit_lock = threading.Lock()
-import collections as _collections
 
 
 def _check_rate_limit(ip: str) -> bool:
@@ -91,7 +91,7 @@ def _check_rate_limit(ip: str) -> bool:
     with _rate_limit_lock:
         dq = _rate_limit.get(ip)
         if dq is None:
-            dq = _collections.deque()
+            dq = collections.deque()
             _rate_limit[ip] = dq
         # Evict timestamps outside the sliding window.
         while dq and dq[0] < cutoff:
