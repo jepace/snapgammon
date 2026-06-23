@@ -772,15 +772,16 @@ function renderCachedAnalysis(a, label) {
   if (a.moves && a.moves.length) {
     if (a.cube_action) html += cubeHtml(a.cube_action, a.cube_equities || [], a);
     else html += winProbsLine(a.win_probs);
-    const bestEq = a.moves[0].equity;
-    for (const m of a.moves) {
-      const medal = m.rank === 1 ? '🥇' : m.rank + '.';
+    const sorted = a.moves.slice().sort((x, y) => y.equity - x.equity);
+    const bestEq = sorted[0].equity;
+    sorted.forEach((m, i) => {
+      const medal = i === 0 ? '🥇' : (i + 1) + '.';
       const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
       const err = bestEq - m.equity;
       const color = moveColor(err);
-      const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
+      const diff = i === 0 ? 'best' : '-' + err.toFixed(3);
       html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities, arrowColor(err));
-    }
+    });
   } else if (a.cube_action) {
     html += cubeHtml(a.cube_action, a.cube_equities || [], a);
   }
@@ -832,15 +833,16 @@ async function runGnubgAnalysis() {
       let html = '';
       if (data.cube_action) html += cubeHtml(data.cube_action, data.cube_equities || [], data);
       else html += winProbsLine(data.win_probs);
-      const bestEq = data.moves[0].equity;
-      for (const m of data.moves) {
-        const medal = m.rank === 1 ? '🥇' : m.rank + '.';
+      const sorted = data.moves.slice().sort((x, y) => y.equity - x.equity);
+      const bestEq = sorted[0].equity;
+      sorted.forEach((m, i) => {
+        const medal = i === 0 ? '🥇' : (i + 1) + '.';
         const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
         const err = bestEq - m.equity;
         const color = moveColor(err);
-        const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
+        const diff = i === 0 ? 'best' : '-' + err.toFixed(3);
         html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities, arrowColor(err));
-      }
+      });
       content.innerHTML = html;
       persistAnalysis(data);
     } else if (data.cube_action) {
