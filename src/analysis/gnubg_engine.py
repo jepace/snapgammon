@@ -299,16 +299,16 @@ def _parse_moves(text: str) -> list[Move]:
 
 
 def _parse_cube_action(text: str) -> str:
-    m = _CUBE_RE.search(text)
-    return m.group(1).strip() if m else ""
+    matches = _CUBE_RE.findall(text)
+    return matches[-1].strip() if matches else ""
 
 
 def _parse_cube_equities(text: str) -> list[CubeEquity]:
-    sm = _CUBEFUL_SECTION_RE.search(text)
-    if not sm:
+    sections = list(_CUBEFUL_SECTION_RE.finditer(text))
+    if not sections:
         return []
     equities = []
-    for lm in _CUBEFUL_LINE_RE.finditer(sm.group(1)):
+    for lm in _CUBEFUL_LINE_RE.finditer(sections[-1].group(1)):
         equities.append(CubeEquity(
             rank=int(lm.group(1)),
             action=lm.group(2).strip(),
@@ -319,11 +319,13 @@ def _parse_cube_equities(text: str) -> list[CubeEquity]:
 
 def _parse_cubeless(text: str) -> tuple[float | None, int, list[float]]:
     """Return (cubeless_equity, plies, [W, Wg, Wbg, L, Lg, Lbg]) or (None, 0, [])."""
-    cm = _CUBELESS_RE.search(text)
-    if not cm:
+    cms = list(_CUBELESS_RE.finditer(text))
+    if not cms:
         return None, 0, []
+    cm = cms[-1]
     plies = int(cm.group(1))
     equity = float(cm.group(2))
-    pm = _WIN_PROBS_RE.search(text)
-    probs = [float(pm.group(i)) for i in range(1, 7)] if pm else []
+    # Win probs follow the cubeless equity line — find the last occurrence too
+    pms = list(_WIN_PROBS_RE.finditer(text))
+    probs = [float(pms[-1].group(i)) for i in range(1, 7)] if pms else []
     return equity, plies, probs
