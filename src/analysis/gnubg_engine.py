@@ -5,6 +5,14 @@ arrive as structured JSON rather than terminal text that needs regex parsing.
 
 gnubg -p runs a Python script inside gnubg's embedded interpreter; the
 gnubg module exposes hint(), evaluate(), etc. which return Python dicts.
+
+Two analysis paths, chosen automatically:
+- Move (chequer) decisions — dice rolled: gnubg.hint() returns ranked moves
+  with per-move win/gammon/backgammon probabilities.
+- Cube decisions — no dice: gnubg.hint() raises ("not yet implemented"), so we
+  fall back to gnubg.evaluate() (cubeless win probs + equity) and
+  gnubg.cfevaluate() (no-double / double-take / double-pass equities and the
+  recommended cube action).
 """
 
 import json
@@ -18,16 +26,26 @@ log = logging.getLogger(__name__)
 
 _SENTINEL = "<<<GNUBG_RESULT>>>"
 
-# Script template run inside gnubg -p.  Positional format args filled in by
-# Python, NOT by gnubg — gnubg never sees the { } placeholders.
-_HINT_SCRIPT = """\
+# Script template run inside gnubg -p.  Named format args are filled in by
+# Python, NOT by gnubg — gnubg never sees the placeholders.  Literal braces in
+# the script body are doubled so str.format leaves them intact.
+_ANALYZE_SCRIPT = """\
 import gnubg, json, sys
 gnubg.command('set evaluation chequerplay evaluation plies {plies}')
 gnubg.command('set evaluation cubedecision evaluation plies {plies}')
 gnubg.command('set matchid {match_id}')
 gnubg.command('set board {position_id}')
-_h = gnubg.hint()
-sys.stdout.write('{sentinel}' + json.dumps(_h))
+try:
+    _payload = {{"kind": "chequer", "hint": gnubg.hint()}}
+except Exception:
+    # gnubg.hint() raises for cube decisions; the cube evaluators work without dice.
+    _payload = {{
+        "kind": "cube",
+        "evaluate": list(gnubg.evaluate()),
+        "cfevaluate": list(gnubg.cfevaluate()),
+        "plies": {plies},
+    }}
+sys.stdout.write('{sentinel}' + json.dumps(_payload))
 sys.stdout.flush()
 """
 
@@ -102,7 +120,7 @@ class GnubgEngine:
         position_id, match_id = parts
         plies = plies if plies is not None else self._default_plies
 
-        script = _HINT_SCRIPT.format(
+        script = _ANALYZE_SCRIPT.format(
             plies=plies,
             match_id=match_id,
             position_id=position_id,
@@ -115,7 +133,7 @@ class GnubgEngine:
             log.warning("gnubg: empty result for %s", gnubg_id)
             return AnalysisResult()
 
-        result = _hint_to_result(data)
+        result = _payload_to_result(data)
         log.info("gnubg: %d moves, cube_action=%r", len(result.moves), result.cube_action)
         if not result.moves and not result.cube_action:
             log.warning("gnubg: no moves or cube action for %s", gnubg_id)
@@ -133,54 +151,76 @@ def _probs_str(probs: list[float]) -> str:
     return f"{w:.3f} {wg:.3f} {wbg:.3f} - {l:.3f} {lg:.3f} {lbg:.3f}"
 
 
-def _hint_to_result(data: dict) -> AnalysisResult:
-    """Convert the dict returned by gnubg.hint() into an AnalysisResult."""
-    hint_type = data.get("hinttype", "chequer")
-    hints = data.get("hint", [])
-
-    if hint_type == "chequer":
-        moves = []
-        win_probs: list[float] = []
-        plies = 0
-
-        for h in hints:
-            rank = h.get("movenum", 0)
-            notation = h.get("move", "")
-            equity = h.get("equity", 0.0)
-            ctx = h.get("context", {})
-            details = h.get("details", {})
-            probs = details.get("probs", [])  # [W, Wg, Wbg, Lg, Lbg]
-
-            if not plies:
-                plies = ctx.get("plies", 0)
-
-            if rank == 1 and len(probs) >= 5:
-                w = probs[0]
-                win_probs = [w, probs[1], probs[2], 1.0 - w, probs[3], probs[4]]
-
-            moves.append(Move(
-                rank=rank, notation=notation, equity=equity,
-                probabilities=_probs_str(probs),
-            ))
-
-        return AnalysisResult(
-            moves=moves,
-            win_probs=win_probs,
-            cubeless_plies=plies,
+def _payload_to_result(data: dict) -> AnalysisResult:
+    """Dispatch the script payload to the matching converter."""
+    kind = data.get("kind")
+    if kind == "chequer":
+        return _chequer_to_result(data.get("hint") or {})
+    if kind == "cube":
+        return _cube_to_result(
+            data.get("evaluate") or [],
+            data.get("cfevaluate") or [],
+            int(data.get("plies", 0)),
         )
-
-    elif hint_type == "cube":
-        # Cube decision: gnubg returns cube action recommendations
-        cube_equities = []
-        cube_action = ""
-        for h in hints:
-            rank = h.get("rank", h.get("movenum", len(cube_equities) + 1))
-            action = h.get("action", h.get("move", ""))
-            equity = h.get("equity", 0.0)
-            cube_equities.append(CubeEquity(rank=rank, action=action, equity=equity))
-        if cube_equities:
-            cube_action = cube_equities[0].action
-        return AnalysisResult(cube_action=cube_action, cube_equities=cube_equities)
-
-    log.warning("gnubg: unknown hinttype %r", hint_type)
+    log.warning("gnubg: unknown payload kind %r", kind)
     return AnalysisResult()
+
+
+def _chequer_to_result(hint: dict) -> AnalysisResult:
+    """Convert a gnubg.hint() chequer dict into ranked moves + win probs."""
+    moves = []
+    win_probs: list[float] = []
+    plies = 0
+
+    for h in hint.get("hint", []):
+        rank = h.get("movenum", 0)
+        equity = h.get("equity", 0.0)
+        ctx = h.get("context", {})
+        probs = (h.get("details") or {}).get("probs", [])  # [W, Wg, Wbg, Lg, Lbg]
+
+        if not plies:
+            plies = ctx.get("plies", 0)
+
+        if rank == 1 and len(probs) >= 5:
+            w = probs[0]
+            win_probs = [w, probs[1], probs[2], 1.0 - w, probs[3], probs[4]]
+
+        moves.append(Move(
+            rank=rank, notation=h.get("move", ""), equity=equity,
+            probabilities=_probs_str(probs),
+        ))
+
+    return AnalysisResult(moves=moves, win_probs=win_probs, cubeless_plies=plies)
+
+
+def _cube_to_result(ev: list[float], cf: list[float], plies: int) -> AnalysisResult:
+    """Convert gnubg.evaluate()/cfevaluate() output into a cube-decision result.
+
+    ev = [P(win), P(winG), P(winBG), P(loseG), P(loseBG), cubeless_equity]
+    cf = [optimal, nodouble, take, drop, recommendation_int, recommendation_text]
+         (all cubeful money equities from the on-roll player's perspective)
+    """
+    win_probs: list[float] = []
+    cubeless_equity = None
+    if len(ev) >= 6:
+        w = ev[0]
+        win_probs = [w, ev[1], ev[2], 1.0 - w, ev[3], ev[4]]
+        cubeless_equity = ev[5]
+
+    cube_action = ""
+    cube_equities: list[CubeEquity] = []
+    if len(cf) >= 6:
+        cube_action = str(cf[5])
+        cube_equities = [
+            CubeEquity(rank=1, action="No double", equity=cf[1]),
+            CubeEquity(rank=2, action="Double, take", equity=cf[2]),
+            CubeEquity(rank=3, action="Double, pass", equity=cf[3]),
+        ]
+
+    return AnalysisResult(
+        cube_action=cube_action,
+        cube_equities=cube_equities,
+        cubeless_equity=cubeless_equity,
+        cubeless_plies=plies,
+        win_probs=win_probs,
+    )
