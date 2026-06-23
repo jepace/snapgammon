@@ -5,12 +5,6 @@ arrive as structured JSON rather than terminal text that needs regex parsing.
 
 gnubg -p runs a Python script inside gnubg's embedded interpreter; the
 gnubg module exposes hint(), evaluate(), etc. which return Python dicts.
-
-Rollout note: gnubg's 'rollout' command in non-GUI mode runs internally
-but discards results (they go to the ncurses display, not stdout).  The
-Python API also doesn't expose rollout results after command("rollout").
-deep_eval() therefore runs a high-ply cubeful evaluation instead, which
-is accurate enough for most positions and fast.
 """
 
 import json
@@ -128,36 +122,6 @@ class GnubgEngine:
         log.info("gnubg: %d moves, cube_action=%r", len(result.moves), result.cube_action)
         if not result.moves and not result.cube_action:
             log.warning("gnubg: no moves or cube action for %s", gnubg_id)
-        return result
-
-    def rollout(self, gnubg_id: str, trials: int = 10368, timeout: int = 7200) -> AnalysisResult:
-        """Deep 4-ply cubeful evaluation (gnubg rollout output is inaccessible in -p mode).
-
-        gnubg's rollout command runs internally but discards results to the ncurses
-        display.  We run a high-ply evaluation instead, which is accurate and fast.
-        """
-        parts = gnubg_id.split(":")
-        if len(parts) != 2:
-            raise ValueError(f"Expected 'posid:matchid', got: {gnubg_id!r}")
-        position_id, match_id = parts
-
-        script = _HINT_SCRIPT.format(
-            plies=4,
-            match_id=match_id,
-            position_id=position_id,
-            sentinel=_SENTINEL,
-        )
-
-        log.info("gnubg: deep 4-ply eval (rollout substitute) for %s", gnubg_id)
-        data = self._run_script(script, timeout=300)
-        if not data:
-            log.warning("gnubg: empty deep-eval result for %s", gnubg_id)
-            return AnalysisResult()
-
-        result = _hint_to_result(data, method_label="4-ply")
-        log.info("gnubg: deep eval %d moves, cube_action=%r", len(result.moves), result.cube_action)
-        if not result.moves and not result.cube_action:
-            log.warning("gnubg: no results from deep eval for %s", gnubg_id)
         return result
 
     # kept for API compatibility

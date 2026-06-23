@@ -211,11 +211,8 @@
     </div>
     <button id="gnubg-btn" onclick="runGnubgAnalysis()"
             style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Analyze</button>
-    <button id="rollout-btn" onclick="runRollout()" class="sec"
-            style="width:auto;padding:.5rem 1.2rem;margin:0">🔬 Deep</button>
   </div>
   <div id="analysis-content"></div>
-  <div id="rollout-content"></div>
 </div>
 {% endif %}
 
@@ -243,30 +240,7 @@ document.addEventListener('DOMContentLoaded', () => {
   {% if job.analysis %}
   renderCachedAnalysis({{ job.analysis | tojson }});
   {% endif %}
-  {% if job.rollout %}
-  renderCachedAnalysis({{ job.rollout | tojson }}, 'Deep (4-ply)');
-  {% endif %}
-  {% if job.rollout_status %}
-  (function () {
-    const btn = document.getElementById('rollout-btn');
-    if (!btn) return;
-    const st = {{ job.rollout_status | tojson }};
-    if (st === 'done') {
-      btn.textContent = '🔬 Re-deep';
-    } else if (st === 'failed') {
-      btn.textContent = '🔬 Deep';
-    } else if (st === 'pending' || st === 'running') {
-      btn.disabled = true;
-      btn.innerHTML = '<span class="spinner"></span>Rolling…';
-      pollRolloutEditor();
-    }
-  })();
-  {% endif %}
   document.getElementById('analysis-content')?.addEventListener('click', e => {
-    const row = e.target.closest('[data-notation]');
-    if (row) onMoveClick(row);
-  });
-  document.getElementById('rollout-content')?.addEventListener('click', e => {
     const row = e.target.closest('[data-notation]');
     if (row) onMoveClick(row);
   });
@@ -726,70 +700,6 @@ async function saveCorrections() {
   }
 }
 
-// Save the current position first, then roll it out. What's on screen is what
-// gets rolled out — the save clears any stale rollout for a changed position
-// (backend drops cached analysis/rollout when the gnubg ID changes).
-async function runRollout() {
-  if (!boardResult) return;
-  const btn = document.getElementById('rollout-btn');
-  const content = document.getElementById('rollout-content');
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span>Saving…';
-  content.innerHTML = '';
-  const saved = await saveCorrections();
-  if (!saved) {
-    btn.disabled = false; btn.textContent = '🔬 Deep';
-    content.innerHTML = '<div class="alert error">Could not save the position before rolling out</div>';
-    return;
-  }
-  btn.innerHTML = '<span class="spinner"></span>Queuing…';
-  try {
-    const resp = await fetch(`/job/${currentJobId}/rollout`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({}),
-    });
-    const data = await resp.json();
-    if (!resp.ok) {
-      btn.disabled = false; btn.textContent = '🔬 Deep';
-      content.innerHTML = `<div class="alert error">${data.error || 'Could not start deep analysis'}</div>`;
-      return;
-    }
-    if (data.status === 'done' && data.rollout) {
-      renderCachedAnalysis(data.rollout, 'Deep (4-ply)');
-      btn.disabled = false; btn.textContent = '✅ Rolled out';
-      return;
-    }
-    btn.innerHTML = '<span class="spinner"></span>Rolling…';
-    content.innerHTML = '<div class="alert info"><span class="spinner"></span>Deep analysis running…</div>';
-    pollRolloutEditor();
-  } catch (e) {
-    btn.disabled = false; btn.textContent = '🔬 Deep';
-    content.innerHTML = `<div class="alert error">Network error: ${e.message}</div>`;
-  }
-}
-
-function pollRolloutEditor() {
-  const btn = document.getElementById('rollout-btn');
-  const content = document.getElementById('rollout-content');
-  const timer = setInterval(async () => {
-    try {
-      const resp = await fetch(`/job/${currentJobId}/rollout-status`);
-      const data = await resp.json();
-      if (data.status === 'running') {
-        btn.innerHTML = '<span class="spinner"></span>Rolling…';
-      } else if (data.status === 'done') {
-        clearInterval(timer);
-        btn.disabled = false; btn.textContent = '🔬 Re-deep';
-        if (data.rollout) renderCachedAnalysis(data.rollout, 'Deep (4-ply)');
-        else content.innerHTML = '';
-      } else if (data.status === 'failed') {
-        clearInterval(timer);
-        btn.disabled = false; btn.textContent = '🔬 Deep';
-        content.innerHTML = '<div class="alert error">Deep analysis failed — please try again</div>';
-      }
-    } catch (e) { /* network blip — keep polling */ }
-  }, 5000);
-}
 
 function cubeHtml(action, equities, data) {
   let h = '';
@@ -819,7 +729,7 @@ function cubeHtml(action, equities, data) {
 }
 
 function renderCachedAnalysis(a, label) {
-  const el = document.getElementById(label && label.startsWith('Deep') ? 'rollout-content' : 'analysis-content');
+  const el = document.getElementById('analysis-content');
   if (!el) return;
   let meta = label || '';
   if (a.trials) meta += (meta ? ' · ' : '') + `${a.trials.toLocaleString()} trials`;
