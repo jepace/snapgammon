@@ -674,7 +674,7 @@ def job_save_analysis(job_id):
         return jsonify(error="Invalid data"), 400
 
     allowed = ("dice", "plies", "moves", "cube_action", "cube_equities",
-               "cubeless_equity", "cubeless_plies", "win_probs", "analyzed_at")
+               "cube_optimal_equity", "cubeless_equity", "cubeless_plies", "win_probs", "analyzed_at")
     analysis = {k: data[k] for k in allowed if k in data}
 
     meta_path = _job_dir(job_id) / "meta.json"
@@ -905,6 +905,8 @@ def generate_ids():
                         {"rank": e.rank, "action": e.action, "equity": e.equity}
                         for e in analysis.cube_equities
                     ]
+                    if analysis.cube_optimal_equity is not None:
+                        response["cube_optimal_equity"] = analysis.cube_optimal_equity
                     if analysis.win_probs:
                         response["win_probs"] = analysis.win_probs
                         response["cubeless_plies"] = analysis.cubeless_plies

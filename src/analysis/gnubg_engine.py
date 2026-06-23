@@ -70,6 +70,7 @@ class AnalysisResult:
     moves: list[Move] = field(default_factory=list)
     cube_action: str = ""
     cube_equities: list[CubeEquity] = field(default_factory=list)
+    cube_optimal_equity: float | None = None  # cf[0]: gnubg's optimal cubeful equity
     cubeless_equity: float | None = None
     cubeless_plies: int = 0
     win_probs: list[float] = field(default_factory=list)  # W Wg Wbg L Lg Lbg
@@ -209,7 +210,9 @@ def _cube_to_result(ev: list[float], cf: list[float], plies: int) -> AnalysisRes
 
     cube_action = ""
     cube_equities: list[CubeEquity] = []
+    cube_optimal_equity = None
     if len(cf) >= 6:
+        cube_optimal_equity = cf[0]
         cube_action = str(cf[5])
         cube_equities = [
             CubeEquity(rank=1, action="No double", equity=cf[1]),
@@ -220,6 +223,7 @@ def _cube_to_result(ev: list[float], cf: list[float], plies: int) -> AnalysisRes
     return AnalysisResult(
         cube_action=cube_action,
         cube_equities=cube_equities,
+        cube_optimal_equity=cube_optimal_equity,
         cubeless_equity=cubeless_equity,
         cubeless_plies=plies,
         win_probs=win_probs,

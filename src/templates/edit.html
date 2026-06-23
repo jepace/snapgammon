@@ -717,25 +717,17 @@ function cubeHtml(action, equities, data) {
   }
   if (data) h += winProbsLine(data.win_probs);
   if (equities && equities.length) {
-    // Colour each option by equity lost vs. the best *achievable* action, using
-    // the same error/blunder thresholds as the move list (moveColor).
-    // Best achievable for the on-roll player = max(No double, min(Double-take,
-    // Double-pass)): if you double, the opponent responds to minimise your
-    // equity. A row whose equity exceeds that isn't yours to pick alone (e.g.
-    // Double-pass at +1.0 when you're not good enough to cash), so it stays
-    // neutral/informational rather than looking like the best play.
-    const byAction = {};
-    for (const e of equities) byAction[e.action] = e.equity;
-    const nd = byAction['No double'], dt = byAction['Double, take'], dp = byAction['Double, pass'];
-    const bestEq = (nd != null && dt != null && dp != null)
-      ? Math.max(nd, Math.min(dt, dp)) : null;
+    // Colour by equity lost vs. gnubg's optimal equity (cf[0]), which is the
+    // single authoritative best-possible number gnubg computes. Same thresholds
+    // as the move list: yellow ≥ 0.02 (error), red ≥ 0.08 (blunder).
+    const bestEq = (data && data.cube_optimal_equity != null) ? data.cube_optimal_equity : null;
     h += `<div style="font-size:.78rem;color:#888;margin-bottom:.2rem">Cubeful equities</div>`;
     for (const e of equities) {
       const eq = (e.equity >= 0 ? '+' : '') + e.equity.toFixed(3);
       let color = '', diff = '';
       if (bestEq != null) {
         const err = bestEq - e.equity;
-        color = moveColor(err);              // '' for best/negligible, yellow ≥.02, red ≥.08
+        color = moveColor(err);
         if (err >= 0.0005) diff = ` (-${err.toFixed(3)})`;
       }
       const cs = color ? `;color:${color}` : '';
