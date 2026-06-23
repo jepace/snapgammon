@@ -237,6 +237,8 @@ if (!boardResult.bar) boardResult.bar = [0, 0];
 if (!boardResult.off) boardResult.off = [0, 0];
 
 document.addEventListener('DOMContentLoaded', () => {
+  const plySelect = document.getElementById('ply-select');
+  if (plySelect) plySelect.value = String(analysisPlies);
   showResult(boardResult);
   applyForm({{ job.form | tojson if job.form else '{}' }});
   {% if job.analysis %}
