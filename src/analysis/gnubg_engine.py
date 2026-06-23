@@ -174,6 +174,12 @@ class GnubgEngine:
 
         output = proc.stdout + proc.stderr
         log.debug("gnubg rollout output:\n%s", output)
+        # Dump raw output for format inspection — remove once rollout parsing is confirmed
+        try:
+            import tempfile, pathlib
+            pathlib.Path("/tmp/gnubg_rollout_debug.txt").write_text(output)
+        except Exception:
+            pass
 
         all_moves = _parse_moves(output)
         # Rollout result lines carry a standard error "(0.003)" after the equity;
