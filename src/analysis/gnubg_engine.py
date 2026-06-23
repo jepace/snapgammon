@@ -219,11 +219,12 @@ class GnubgEngine:
 #   " 1. Eval           13/11 6/5                      Eq.: +0.156"
 #   " 1. Cubeful 0-ply  8/5 6/5                        Eq.: +0.200"
 # And rollout lines (no method label, SE in parens) like:
-#   " 1.  13/11 6/5*                                   Eq.: +0.185 ( 0.003)"
+#   " 1.  13/11 6/5*                                   Eq.: +0.185 ( ± 0.003)"
 # Group 4 captures the SE when present — its presence identifies rollout results.
+# gnubg uses "±" (U+00B1) before the SE value; the pattern accepts it optionally.
 _MOVE_RE = re.compile(
     r"^\s*(\d+)\.\s+(.+?)\s{2,}Eq\.:\s*([+-]?\d+\.\d+)"
-    r"(?:\s+\(\s*(\d+\.\d+)\s*\))?",
+    r"(?:\s+\(\s*[±+]?\s*(\d+\.\d+)\s*\))?",
     re.MULTILINE,
 )
 
@@ -259,9 +260,9 @@ _WIN_PROBS_RE = re.compile(
 # "Eval           13/11 6/5" → method="Eval", notation="13/11 6/5"
 _METHOD_NOTATION_RE = re.compile(r'^((?:Cubeful\s+\S+-ply|\w+))\s+(.+)$')
 
-# Rollout SE: " 1. Rollout  13/11 6/5  Eq.: +0.185 ( 0.003)"
+# Rollout SE: " 1.  13/11 6/5  Eq.: +0.185 ( ± 0.003)"  — ± is U+00B1
 _ROLLOUT_SE_RE = re.compile(
-    r"^\s*(\d+)\.\s+.*?Eq\.:\s*[+-]?\d+\.\d+\s+\(\s*(\d+\.\d+)\s*\)",
+    r"^\s*(\d+)\.\s+.*?Eq\.:\s*[+-]?\d+\.\d+\s+\(\s*[±+]?\s*(\d+\.\d+)\s*\)",
     re.MULTILINE,
 )
 
