@@ -721,19 +721,32 @@ function cubeHtml(action, equities, data) {
     // single authoritative best-possible number gnubg computes. Same thresholds
     // as the move list: yellow ≥ 0.02 (error), red ≥ 0.08 (blunder).
     const bestEq = (data && data.cube_optimal_equity != null) ? data.cube_optimal_equity : null;
+    // Sort best→worst by distance from optimal: the optimal action lands first,
+    // and an unachievable line (e.g. Double-pass at +1.0 when you can't cash)
+    // sorts to the bottom rather than masquerading as best.
+    let rows = equities;
+    if (bestEq != null) {
+      rows = equities.slice().sort((a, b) =>
+        Math.abs(bestEq - a.equity) - Math.abs(bestEq - b.equity));
+    }
     h += `<div style="font-size:.78rem;color:#888;margin-bottom:.2rem">Cubeful equities</div>`;
-    for (const e of equities) {
+    for (const e of rows) {
       const eq = (e.equity >= 0 ? '+' : '') + e.equity.toFixed(3);
       let color = '', diff = '';
       if (bestEq != null) {
-        const err = bestEq - e.equity;
+        const err = bestEq - e.equity;       // >0 = below optimal (a real loss)
         color = moveColor(err);
-        if (err >= 0.0005) diff = ` (-${err.toFixed(3)})`;
+        // Like checker plays: the optimal action shows "best"; the rest show
+        // their signed difference from it (+ marks an unachievable upside, e.g.
+        // the opponent-takes line when they should pass).
+        diff = Math.abs(err) < 0.0005 ? 'best'
+             : (err > 0 ? '−' : '+') + Math.abs(err).toFixed(3);
       }
-      const cs = color ? `;color:${color}` : '';
-      h += `<div class="move-row" style="cursor:default${cs}">` +
-        `<span class="move-notation" style="${cs ? 'color:'+color : ''}">${e.action}</span>` +
-        `<span class="move-equity" style="${cs ? 'color:'+color : ''}">${eq}${diff}</span></div>`;
+      const cs = color ? `color:${color}` : '';
+      h += `<div class="move-row" style="cursor:default${cs ? ';' + cs : ''}">` +
+        `<span class="move-notation" style="${cs}">${e.action}</span>` +
+        `<span class="move-diff" style="${cs}">${diff}</span>` +
+        `<span class="move-equity" style="${cs}">${eq}</span></div>`;
     }
     h += `<div style="margin-top:.5rem"></div>`;
   }
