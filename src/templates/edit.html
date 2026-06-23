@@ -252,9 +252,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!btn) return;
     const st = {{ job.rollout_status | tojson }};
     if (st === 'done') {
-      btn.textContent = '✅ Rolled out';
+      btn.textContent = '🔄 Re-rollout';
     } else if (st === 'failed') {
-      btn.textContent = '❌ Re-rollout';
+      btn.textContent = '🎲 Rollout';
     } else if (st === 'pending' || st === 'running') {
       btn.disabled = true;
       btn.innerHTML = '<span class="spinner"></span>Rolling…';
@@ -779,12 +779,12 @@ function pollRolloutEditor() {
         btn.innerHTML = '<span class="spinner"></span>Rolling…';
       } else if (data.status === 'done') {
         clearInterval(timer);
-        btn.disabled = false; btn.textContent = '✅ Rolled out';
+        btn.disabled = false; btn.textContent = '🔄 Re-rollout';
         if (data.rollout) renderCachedAnalysis(data.rollout, 'Rollout');
         else content.innerHTML = '';
       } else if (data.status === 'failed') {
         clearInterval(timer);
-        btn.disabled = false; btn.textContent = '❌ Re-rollout';
+        btn.disabled = false; btn.textContent = '🎲 Rollout';
         content.innerHTML = '<div class="alert error">Rollout failed — please try again</div>';
       }
     } catch (e) { /* network blip — keep polling */ }

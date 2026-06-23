@@ -814,8 +814,7 @@ def job_start_rollout(job_id):
     current = meta.get("rollout_status")
     if current in ("pending", "running"):
         return jsonify(status=current)
-    if current == "done":
-        return jsonify(status="done", rollout=meta.get("rollout"))
+    # "done" does NOT short-circuit — clicking Rollout again always re-runs.
 
     # Need at least a result+form or a stored gnubg_id to roll out
     if not meta.get("gnubg_id") and not (meta.get("result") and meta.get("form")):
