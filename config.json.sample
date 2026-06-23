@@ -12,7 +12,7 @@
   },
   "analysis": {
     "enabled": false,
-    "plies": 5,
+    "plies": 2,
     "gnubg_path": "gnubg"
   }
 }

@@ -82,7 +82,7 @@ python src/app.py                   # serves on :8080 (waitress)
 | `gemini.api_key`      | Gemini API key (required if provider is `gemini`).             |
 | `gemini.model`        | e.g. `gemini-2.5-pro`.                                          |
 | `analysis.enabled`    | Enable gnubg analysis in the editor.                           |
-| `analysis.plies`      | gnubg search depth 0–5 (default 5, the maximum static depth).  |
+| `analysis.plies`      | gnubg search depth 0–2 (default 2; gnubg's Python API caps at 2-ply). |
 | `analysis.gnubg_path` | Path to the `gnubg` binary (e.g. `/usr/games/gnubg`).          |
 | `password` (optional) | If set, the whole app is gated behind a single-password login. |
 

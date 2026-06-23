@@ -882,8 +882,8 @@ def generate_ids():
 
     analysis_cfg = app_cfg.get("analysis", {})
     if data.get("analysis_enabled"):
-        plies = _safe_int(data.get("analysis_plies"), analysis_cfg.get("plies", 5))
-        plies = min(max(plies, 0), 5)
+        plies = _safe_int(data.get("analysis_plies"), analysis_cfg.get("plies", 2))
+        plies = min(max(plies, 0), 2)
         engine, err = _get_gnubg(analysis_cfg)
         if err:
             response["gnubg_error"] = "Move analysis is temporarily unavailable."
