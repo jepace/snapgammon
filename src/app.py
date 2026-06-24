@@ -884,6 +884,8 @@ def generate_ids():
     if data.get("analysis_enabled"):
         plies = _safe_int(data.get("analysis_plies"), analysis_cfg.get("plies", 4))
         plies = min(max(plies, 0), 4)
+        form_data = data.get("form") or {}
+        is_jacoby = bool(form_data.get("is_jacoby", True))
         engine, err = _get_gnubg(analysis_cfg)
         if err:
             response["gnubg_error"] = "Move analysis is temporarily unavailable."
@@ -892,8 +894,8 @@ def generate_ids():
                 response["gnubg_error"] = "Analyzer is busy — please try again."
             else:
                 try:
-                    log.info("Running gnubg analysis (plies=%d)", plies)
-                    analysis = engine.analyze(gnubg_id, plies=plies)
+                    log.info("Running gnubg analysis (plies=%d, jacoby=%s)", plies, is_jacoby)
+                    analysis = engine.analyze(gnubg_id, plies=plies, is_jacoby=is_jacoby)
                     log.info("gnubg returned %d moves", len(analysis.moves))
                     response["moves"] = [
                         {"rank": m.rank, "notation": m.notation,

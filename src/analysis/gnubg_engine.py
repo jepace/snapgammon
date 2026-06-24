@@ -22,7 +22,8 @@ from dataclasses import dataclass, field
 log = logging.getLogger(__name__)
 
 _COMMANDS = """\
-set evaluation chequerplay evaluation cubeful off
+set jacoby {jacoby}
+set evaluation chequerplay evaluation cubeful on
 set evaluation chequerplay evaluation plies {plies}
 set evaluation cubedecision evaluation cubeful on
 set evaluation cubedecision evaluation plies {plies}
@@ -109,7 +110,7 @@ class GnubgEngine:
         log.debug("gnubg stdout length: %d", len(proc.stdout))
         return proc.stdout
 
-    def analyze(self, gnubg_id: str, plies: int | None = None) -> AnalysisResult:
+    def analyze(self, gnubg_id: str, plies: int | None = None, is_jacoby: bool = True) -> AnalysisResult:
         """Analyze a position given a '<position_id>:<match_id>' string."""
         parts = gnubg_id.split(":")
         if len(parts) != 2:
@@ -119,6 +120,7 @@ class GnubgEngine:
         plies = min(max(plies, 0), 4)  # 4 is gnubg's effective static maximum
 
         commands = _COMMANDS.format(
+            jacoby="on" if is_jacoby else "off",
             plies=plies, match_id=match_id, position_id=position_id,
         )
 
