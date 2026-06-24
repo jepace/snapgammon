@@ -22,7 +22,9 @@ from dataclasses import dataclass, field
 log = logging.getLogger(__name__)
 
 _COMMANDS = """\
+set evaluation chequerplay evaluation cubeful off
 set evaluation chequerplay evaluation plies {plies}
+set evaluation cubedecision evaluation cubeful on
 set evaluation cubedecision evaluation plies {plies}
 set matchid {match_id}
 set board {position_id}
@@ -34,7 +36,7 @@ quit
 
 # "    1. Cubeful 4-ply    6/1*                         Eq.: +1.153"
 _MOVE_RE = re.compile(
-    r'^\s+(\d+)\.\s+Cubeful\s+\S+\s+(.+?)\s{2,}Eq\.: ([+-][\d.]+)'
+    r'^\s+(\d+)\.\s+Cube(?:ful|less)\s+\S+\s+(.+?)\s{2,}Eq\.: ([+-][\d.]+)'
 )
 
 # "       0.781 0.354 0.011 - 0.219 0.027 0.001"

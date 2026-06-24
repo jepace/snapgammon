@@ -332,6 +332,16 @@ function showResult(result) {
     'input[name=whos_turn], input[name=cube_value], ' +
     'input[name=cube_owner], #my_score, #opp_score, #match_length, #is_crawford, #is_jacoby'
   ).forEach(el => el.addEventListener('change', onFormChange));
+  // When cube value > 1 is chosen, center is no longer valid — move owner off it.
+  document.querySelectorAll('input[name=cube_value]').forEach(el => el.addEventListener('change', () => {
+    if (parseInt(el.value) > 1) {
+      const owner = document.querySelector('input[name=cube_owner]:checked');
+      if (owner && owner.value === 'center') {
+        const me = document.querySelector('input[name=cube_owner][value="me"]');
+        if (me) me.checked = true;
+      }
+    }
+  }));
   generateIds();
 }
 
