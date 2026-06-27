@@ -49,9 +49,12 @@ _PROBS_RE = re.compile(
 _CUBELESS_EQ_RE = re.compile(r'cubeless equity ([+-][\d.]+)')
 
 # "1. No double           +0.113"
-# "2. Double, pass        +1.000  (+0.887)"
+# "1. No double           +0.099"
+# "2. Double, pass        +1.000  (+0.901)"
+# Action label is captured loosely so non-standard phrasings still match:
+# "Redouble, take", "No redouble", "Too good to double, pass", "Double, beaver", …
 _CUBE_EQ_RE = re.compile(
-    r'^\s*\d+\.\s+(No double|Double, take|Double, pass)\s+([+-][\d.]+)'
+    r'^\s*(\d+)\.\s+(.+?)\s{2,}([+-][\d.]+)'
 )
 
 # "Proper cube action: No double, take (24.0%)"
@@ -183,7 +186,7 @@ def _parse_chequer(output: str, plies: int) -> AnalysisResult:
 def _parse_cube(output: str, plies: int) -> AnalysisResult:
     cubeless_equity: float | None = None
     win_probs: list[float] = []
-    equities: dict[str, float] = {}
+    actions: list[tuple[str, float]] = []  # (label, equity) in gnubg's rank order
     cube_action = ""
     lines = output.splitlines()
 
@@ -199,7 +202,7 @@ def _parse_cube(output: str, plies: int) -> AnalysisResult:
 
         m = _CUBE_EQ_RE.match(line)
         if m:
-            equities[m.group(1)] = float(m.group(2))
+            actions.append((m.group(2).strip(), float(m.group(3))))
             continue
 
         m = _CUBE_ACTION_RE.search(line)
@@ -207,17 +210,17 @@ def _parse_cube(output: str, plies: int) -> AnalysisResult:
             cube_action = m.group(1).strip()
 
     cube_equities = [
-        CubeEquity(rank=r, action=a, equity=equities[a])
-        for r, a in enumerate(["No double", "Double, take", "Double, pass"], 1)
-        if a in equities
+        CubeEquity(rank=r, action=a, equity=e)
+        for r, (a, e) in enumerate(actions, 1)
     ]
 
-    # Optimal equity = equity of whichever action gnubg recommends
-    cube_optimal_equity: float | None = None
-    for action in ["No double", "Double, take", "Double, pass"]:
-        if cube_action.startswith(action):
-            cube_optimal_equity = equities.get(action)
-            break
+    # gnubg lists the optimal cube action first (rank 1); the parenthetical
+    # diffs on the other lines are all relative to it. So the rank-1 equity is
+    # the authoritative optimal (cf[0]). This is far more robust than matching
+    # the "Proper cube action:" prose, which varies wildly ("too good to
+    # double", "redouble", "beaver", "optional double", …) and would otherwise
+    # leave the optimal — and thus the colours and relative diffs — undefined.
+    cube_optimal_equity = actions[0][1] if actions else None
 
     return AnalysisResult(
         cube_action=cube_action,
