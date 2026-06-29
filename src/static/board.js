@@ -268,3 +268,114 @@ function renderBoardSVG(result, opts) {
 
   return svg + legend;
 }
+
+
+// ── Tag editor (shared by the position editor and the saved list) ──────────────
+//
+//   createTagEditor(container, initialTags, suggestions, onChange) -> { getTags }
+//
+// Renders removable tag chips plus a text input backed by a <datalist> of
+// `suggestions`. Enter or comma commits a tag; clicking a chip's × removes it.
+// `onChange(tagsArray)` fires on every add/remove. Chip labels use textContent,
+// so tag text can never inject HTML.
+const TAG_MAX_LEN  = 30;
+const TAG_MAX_COUNT = 12;
+
+function createTagEditor(container, initialTags, suggestions, onChange) {
+  const tags = [];
+  const seen = new Set();
+  suggestions = Array.isArray(suggestions) ? suggestions : [];
+  onChange = onChange || function () {};
+
+  container.classList.add('tag-editor');
+  container.innerHTML = '';
+
+  const chipWrap = document.createElement('span');
+  chipWrap.className = 'tag-chips';
+  container.appendChild(chipWrap);
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'tag-input';
+  input.placeholder = 'add tag…';
+  input.setAttribute('autocomplete', 'off');
+  container.appendChild(input);
+
+  // Shared datalist for autocomplete from existing tags.
+  let listId = 'tagsugg-shared';
+  let dl = document.getElementById(listId);
+  if (!dl) {
+    dl = document.createElement('datalist');
+    dl.id = listId;
+    document.body.appendChild(dl);
+  }
+  dl.innerHTML = '';
+  suggestions.forEach(s => {
+    const o = document.createElement('option');
+    o.value = s;
+    dl.appendChild(o);
+  });
+  input.setAttribute('list', listId);
+
+  function renderChips() {
+    chipWrap.innerHTML = '';
+    tags.forEach((t, i) => {
+      const chip = document.createElement('span');
+      chip.className = 'tag-chip';
+      const label = document.createElement('span');
+      label.textContent = t;
+      chip.appendChild(label);
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'tag-x';
+      x.textContent = '×';
+      x.title = 'Remove tag';
+      x.addEventListener('click', () => { removeAt(i); });
+      chip.appendChild(x);
+      chipWrap.appendChild(chip);
+    });
+  }
+
+  function addTag(raw) {
+    const t = String(raw || '').trim().slice(0, TAG_MAX_LEN).trim();
+    if (!t) return;
+    const key = t.toLowerCase();
+    if (seen.has(key) || tags.length >= TAG_MAX_COUNT) return;
+    seen.add(key);
+    tags.push(t);
+    renderChips();
+    onChange(getTags());
+  }
+
+  function removeAt(i) {
+    const t = tags.splice(i, 1)[0];
+    if (t) seen.delete(t.toLowerCase());
+    renderChips();
+    onChange(getTags());
+  }
+
+  function getTags() { return tags.slice(); }
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      addTag(input.value);
+      input.value = '';
+    } else if (e.key === 'Backspace' && !input.value && tags.length) {
+      removeAt(tags.length - 1);
+    }
+  });
+  // Commit on blur / autocomplete pick.
+  input.addEventListener('change', () => { addTag(input.value); input.value = ''; });
+
+  (Array.isArray(initialTags) ? initialTags : []).forEach(t => {
+    const v = String(t).trim().slice(0, TAG_MAX_LEN).trim();
+    if (!v) return;
+    const key = v.toLowerCase();
+    if (seen.has(key) || tags.length >= TAG_MAX_COUNT) return;
+    seen.add(key); tags.push(v);
+  });
+  renderChips();
+
+  return { getTags };
+}

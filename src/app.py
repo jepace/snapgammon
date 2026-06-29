@@ -142,6 +142,85 @@ def _safe_int(value, default: int = 0) -> int:
         return default
 
 
+MAX_TAGS_PER_JOB = 12
+MAX_TAG_LEN      = 30
+UNTAGGED_KEY     = "__untagged__"
+
+
+def _sanitize_tags(raw) -> list[str]:
+    """Normalize a client-supplied tag list/string into a safe list.
+
+    Accepts a JSON list or a comma-separated string. Trims each tag, drops
+    empties, dedupes case-insensitively (first-seen casing wins), caps the
+    count and each tag's length. Never trusts the client with arbitrary length.
+    """
+    if isinstance(raw, str):
+        parts = raw.split(",")
+    elif isinstance(raw, list):
+        parts = raw
+    else:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        tag = str(part).strip()[:MAX_TAG_LEN].strip()
+        if not tag:
+            continue
+        key = tag.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(tag)
+        if len(out) >= MAX_TAGS_PER_JOB:
+            break
+    return out
+
+
+def _folder_index() -> tuple[list[tuple[str, int]], int]:
+    """Scan all done positions once and tally tags into folders.
+
+    Returns (folders, untagged_count) where folders is a list of
+    (display_tag, count) sorted case-insensitively. Display casing is whatever
+    was seen first for a given lowercased key.
+    """
+    counts: dict[str, int] = {}        # lower-key -> count
+    display: dict[str, str] = {}       # lower-key -> first-seen display
+    untagged = 0
+    try:
+        entries = list(DATA_DIR.iterdir())
+    except OSError:
+        entries = []
+    for d in entries:
+        meta_path = d / "meta.json"
+        if not meta_path.exists():
+            continue
+        try:
+            meta = json.loads(meta_path.read_text())
+        except (json.JSONDecodeError, OSError):
+            continue
+        if meta.get("status") != "done":
+            continue
+        tags = meta.get("tags") or []
+        if not isinstance(tags, list) or not tags:
+            untagged += 1
+            continue
+        for tag in tags:
+            key = str(tag).lower()
+            counts[key] = counts.get(key, 0) + 1
+            display.setdefault(key, str(tag))
+    folders = sorted(
+        ((display[k], counts[k]) for k in counts),
+        key=lambda t: t[0].lower(),
+    )
+    return folders, untagged
+
+
+def _all_tags() -> list[str]:
+    """Distinct tag display strings across all saved positions (for autocomplete)."""
+    folders, _ = _folder_index()
+    return [tag for tag, _ in folders]
+
+
 def _is_valid_job_id(job_id: str) -> bool:
     return bool(_UUID_RE.match(job_id or ""))
 
@@ -486,6 +565,7 @@ def edit_position(job_id):
     return render_template("edit.html", job=meta,
         analysis_enabled=analysis_cfg.get("enabled", False),
         analysis_plies=int(analysis_cfg.get("plies", 4)),
+        all_tags=_all_tags(),
     )
 
 
@@ -606,6 +686,7 @@ def job_save_result(job_id):
     result = {k: data[k] for k in allowed if k in data}
     name  = str(data.get("name",  "")).strip()[:80]
     notes = str(data.get("notes", "")).strip()[:1000]
+    tags  = _sanitize_tags(data.get("tags"))
 
     # Match settings (dice/cube/perspective/scores) — keep only known keys.
     form_in = data.get("form") if isinstance(data.get("form"), dict) else {}
@@ -636,6 +717,7 @@ def job_save_result(job_id):
         meta["result"] = result
         meta["name"] = name
         meta["notes"] = notes
+        meta["tags"] = tags
         meta["form"] = form
         meta["xgid"] = str(data.get("xgid", ""))[:120]
         meta["gnubg_id"] = new_gnubg_id
@@ -661,6 +743,47 @@ def job_save_result(job_id):
 
     log.info("Job %s: corrections saved", job_id[:8])
     return jsonify(ok=True)
+
+
+@app.route("/job/<job_id>/tags", methods=["POST"])
+def job_save_tags(job_id):
+    """Lightweight tags-only update (used by the saved-list quick editor).
+
+    Touches only meta['tags'] so it can't clobber the board or analysis.
+    """
+    if not _is_valid_job_id(job_id):
+        return jsonify(error="Invalid job id"), 400
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Invalid data"), 400
+    tags = _sanitize_tags(data.get("tags"))
+
+    meta_path = _job_dir(job_id) / "meta.json"
+    if not meta_path.exists():
+        return jsonify(error="Job not found"), 404
+
+    with _meta_lock:
+        try:
+            meta = json.loads(meta_path.read_text())
+        except (json.JSONDecodeError, OSError):
+            return jsonify(error="Job metadata is unavailable"), 500
+
+        meta["tags"] = tags
+        try:
+            tmp = meta_path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(meta, indent=2))
+            tmp.replace(meta_path)
+        except OSError as exc:
+            log.warning("Failed to save tags for %s: %s", job_id[:8], exc)
+            return jsonify(error="Could not save tags"), 500
+
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if job is not None:
+            job["tags"] = tags
+
+    return jsonify(ok=True, tags=tags)
 
 
 @app.route("/job/<job_id>/analysis", methods=["POST"])
@@ -923,10 +1046,14 @@ def generate_ids():
     return jsonify(response)
 
 
+FOLDER_VIEW_CAP = 200   # generous per-folder cap so big folders stay reachable
+RECENT_CAP      = 25
+
+
 @app.route("/saved")
 @app.route("/history")
 def history():
-    jobs = []
+    all_jobs = []
     try:
         entries = list(DATA_DIR.iterdir())
     except OSError:
@@ -940,15 +1067,44 @@ def history():
         except (json.JSONDecodeError, OSError):
             continue
         if meta.get("status") == "done":
-            jobs.append(meta)
+            all_jobs.append(meta)
     # Newest first. created_at is an ISO-8601 UTC string, so it sorts chronologically.
-    jobs.sort(key=lambda m: m.get("created_at") or "", reverse=True)
-    jobs = jobs[:50]
+    all_jobs.sort(key=lambda m: m.get("created_at") or "", reverse=True)
+
     analysis_cfg = app_cfg.get("analysis", {})
-    return render_template("saved.html", jobs=jobs,
+    common = dict(
         analysis_enabled=analysis_cfg.get("enabled", False),
         analysis_plies=int(analysis_cfg.get("plies", 4)),
     )
+
+    # Folder view: ?tags=a,b — filter (OR, case-insensitive) across ALL positions
+    # before any cap, so a tagged position outside the newest screenful is still
+    # reachable. The special "__untagged__" key collects positions with no tags.
+    raw_tags = request.args.get("tags", "").strip()
+    if raw_tags:
+        wanted = [t.strip().lower() for t in raw_tags.split(",") if t.strip()]
+        want_untagged = UNTAGGED_KEY in wanted
+        want_set = {t for t in wanted if t != UNTAGGED_KEY}
+
+        def matches(meta):
+            tags = meta.get("tags") or []
+            if not isinstance(tags, list):
+                tags = []
+            if want_untagged and not tags:
+                return True
+            return any(str(t).lower() in want_set for t in tags)
+
+        jobs = [m for m in all_jobs if matches(m)][:FOLDER_VIEW_CAP]
+        active = "Untagged" if (want_untagged and not want_set) else raw_tags
+        return render_template("saved.html", jobs=jobs, active_tags=active,
+            all_tags=_all_tags(), **common)
+
+    # Home view: 25 newest + the folder index.
+    folders, untagged = _folder_index()
+    recent = all_jobs[:RECENT_CAP]
+    return render_template("saved.html", recent=recent, folders=folders,
+        untagged=untagged, untagged_key=UNTAGGED_KEY, all_tags=_all_tags(),
+        **common)
 
 
 # ── Error handlers (never leak stack traces) ────────────────────────────────────

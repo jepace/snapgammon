@@ -70,6 +70,19 @@
     .page-cols { grid-template-columns: 1fr; }
     .col-analysis { position: static; max-height: none; }
   }
+  /* ── Tag editor ── */
+  .tag-editor { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
+    padding: .35rem .4rem; background: #1a1a1a; border: 1px solid #444;
+    border-radius: 5px; min-height: 2.2rem; }
+  .tag-chips { display: contents; }
+  .tag-chip { display: inline-flex; align-items: center; gap: .3rem;
+    background: #25324a; color: #cfe0ff; border: 1px solid #34507e;
+    border-radius: 999px; padding: .15rem .3rem .15rem .6rem; font-size: .8rem; }
+  .tag-chip .tag-x { background: none; border: none; color: #9fb6e0;
+    cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 .1rem; }
+  .tag-chip .tag-x:hover { color: #fff; }
+  .tag-input { flex: 1; min-width: 7rem; background: none; border: none;
+    color: #e8e8e8; font-size: .85rem; outline: none; padding: .15rem; }
 </style>
 </head>
 <body>
@@ -168,6 +181,10 @@
             style="width:auto;padding:.5rem 1rem;margin:0">💾 Save</button>
   </div>
   <div style="margin-top:.5rem">
+    <label>Folders / tags</label>
+    <div id="pos-tags"></div>
+  </div>
+  <div style="margin-top:.5rem">
     <label>Notes</label>
     <textarea id="pos-notes" maxlength="1000" rows="2"
               placeholder="Optional notes about this position…" oninput="markDirty()"
@@ -227,7 +244,10 @@
 const analysisEnabled = {{ analysis_enabled | tojson }};
 const analysisPlies   = {{ analysis_plies }};
 const currentJobId    = {{ job.job_id | tojson }};
+const allTags         = {{ all_tags | tojson }};
+const initialTags     = {{ job.tags | tojson if job.tags else '[]' }};
 let boardResult = {{ job.result | tojson }};
+let tagEditor = null;
 
 // Normalize board
 for (let i = 1; i <= 24; i++) {
@@ -239,6 +259,8 @@ if (!boardResult.off) boardResult.off = [0, 0];
 document.addEventListener('DOMContentLoaded', () => {
   const plySelect = document.getElementById('ply-select');
   if (plySelect) plySelect.value = String(analysisPlies);
+  const tagsEl = document.getElementById('pos-tags');
+  if (tagsEl) tagEditor = createTagEditor(tagsEl, initialTags, allTags, () => markDirty());
   showResult(boardResult);
   applyForm({{ job.form | tojson if job.form else '{}' }});
   {% if job.analysis %}
@@ -695,8 +717,9 @@ async function saveCorrections() {
   const notes    = (document.getElementById('pos-notes')?.value || '').trim();
   const xgid     = (document.getElementById('xgid-out')?.textContent || '').trim();
   const gnubg_id = (document.getElementById('gnubg-out')?.textContent || '').trim();
+  const tags     = tagEditor ? tagEditor.getTags() : [];
   const payload  = Object.assign({}, boardResult,
-    {name, notes, form: formPayload(false).form, xgid, gnubg_id});
+    {name, notes, tags, form: formPayload(false).form, xgid, gnubg_id});
   status.textContent = 'Saving…'; status.style.color = '#888';
   try {
     const resp = await fetch(`/job/${currentJobId}/result`, {
