@@ -122,22 +122,8 @@
 {% endif %}
 
 {% else %}
-{# ── Home view: recent + folders ── #}
+{# ── Home view: folders + recent ── #}
 <h1>📋 Saved</h1>
-
-<h2>Recent</h2>
-{% if recent %}
-<div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;font-size:.85rem;color:#888">
-  <span>Sort:</span>
-  <button class="sec sort-btn active" id="sort-newest" onclick="sortJobs('newest')" style="padding:.25rem .7rem;font-size:.8rem">Newest</button>
-  <button class="sec sort-btn" id="sort-name" onclick="sortJobs('name')" style="padding:.25rem .7rem;font-size:.8rem">Name A–Z</button>
-</div>
-<div id="job-list">
-{% for job in recent %}{{ job_card(job) }}{% endfor %}
-</div>
-{% else %}
-<div class="empty">No saved positions yet.</div>
-{% endif %}
 
 {% if folders or untagged %}
 <h2>Folders</h2>
@@ -153,6 +139,20 @@
   </a>
   {% endif %}
 </div>
+{% endif %}
+
+<h2>Recent</h2>
+{% if recent %}
+<div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;font-size:.85rem;color:#888">
+  <span>Sort:</span>
+  <button class="sec sort-btn active" id="sort-newest" onclick="sortJobs('newest')" style="padding:.25rem .7rem;font-size:.8rem">Newest</button>
+  <button class="sec sort-btn" id="sort-name" onclick="sortJobs('name')" style="padding:.25rem .7rem;font-size:.8rem">Name A–Z</button>
+</div>
+<div id="job-list">
+{% for job in recent %}{{ job_card(job) }}{% endfor %}
+</div>
+{% else %}
+<div class="empty">No saved positions yet.</div>
 {% endif %}
 
 {% endif %}
