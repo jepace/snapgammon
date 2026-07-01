@@ -169,91 +169,55 @@ returns). See the tool's docstring for details.
 
 ## Deploying
 
-`deploy.sh` rsyncs the repo into a FreeBSD bastille jail at
-`/usr/local/bastille/jails/snapgammon/root/var/www/snapgammon`, excluding
-`.git`, `config.json`, `data/`, and build artifacts. Run as root from the repo
-root. Adapt the paths for other environments.
+`deploy.sh` deploys into a FreeBSD bastille jail at
+`/usr/local/bastille/jails/snapgammon/root`. Run as root from the repo root,
+with the jail already created and started (`bastille start snapgammon`).
+It's fully idempotent — the **first run does the one-time setup**, and every
+run after that is just a normal redeploy. Adapt the paths at the top of the
+script for other environments.
 
-### FreeBSD / rc.d (auto-start in a jail)
+It does all of the following, via `rsync` for the code and `jexec` for
+anything that needs to run inside the jail (users, packages, services):
 
-`rc.d/snapgammon` runs the app under `daemon(8)` as an unprivileged
-`snapgammon` user, with a pidfile under `/var/run/snapgammon` and stdout/stderr
-forwarded to syslog (tag `snapgammon`). Config knobs are `rc.conf` variables
-(`snapgammon_user`, `snapgammon_dir`, `snapgammon_data`, `snapgammon_port`,
-`snapgammon_threads`, `snapgammon_envfile`) — see the script header for
-defaults.
+1. Syncs the app into `/var/www/snapgammon` (excludes `.git`, `config.json`,
+   `data/`, `.venv/`, `rc.d/`, and build artifacts, so those persist).
+2. Installs `rc.d/snapgammon` to the jail's `/usr/local/etc/rc.d/`.
+3. Creates the `snapgammon` user/group if missing (unprivileged,
+   `/usr/sbin/nologin`).
+4. Installs `python311` and `gnubg` via `pkg` if missing.
+5. Creates the datastore at `/var/db/snapgammon/data`, outside the webroot,
+   owned by `snapgammon:snapgammon` — a redeploy can never touch it.
+6. Creates/updates the venv at `/var/www/snapgammon/.venv` and installs
+   `requirements.txt` (owned `root:wheel` — read-only to the service user).
+7. Copies `config.json.sample` → `config.json` **only if it doesn't already
+   exist**, then locks it to `snapgammon:snapgammon 640`. On a fresh deploy
+   the script prints a reminder to fill in your API keys and re-run.
+8. Generates `FLASK_SECRET` once into `/usr/local/etc/snapgammon/env`
+   (`600 root:wheel`) if it isn't already there, so sessions survive
+   restarts without the secret ever appearing in `rc.conf` or `ps`.
+9. Adds the `syslog.conf`/`newsyslog.conf` entries for the `snapgammon` tag
+   if they're not already present, and restarts `syslogd`.
+10. `sysrc snapgammon_enable=YES` and `service snapgammon restart`, then
+    prints `service snapgammon status`.
 
-**One-time setup**, run as root **inside the jail**:
+So the whole flow, first time and every time after, is just:
 
 ```sh
-# 1. Runtime deps (adjust the python version to what's available)
-pkg install -y python311 gnubg
-
-# 2. Dedicated, unprivileged service user
-pw groupadd snapgammon
-pw useradd snapgammon -g snapgammon -c "Snapgammon service" \
-    -d /nonexistent -s /usr/sbin/nologin
-
-# 3. Deploy the app (from the repo, on your workstation/build host)
-#    ./deploy.sh   →  populates /var/www/snapgammon in the jail
-
-# 4. Python venv (persists across deploys — deploy.sh excludes .venv/)
-python3.11 -m venv /var/www/snapgammon/.venv
-/var/www/snapgammon/.venv/bin/pip install -r /var/www/snapgammon/requirements.txt
-chown -R root:wheel /var/www/snapgammon/.venv   # read-only to the service user
-
-# 5. config.json — copy the sample, fill in API keys, restrict to the service user
-cp /var/www/snapgammon/config.json.sample /var/www/snapgammon/config.json
-$EDITOR /var/www/snapgammon/config.json
-chown snapgammon:snapgammon /var/www/snapgammon/config.json
-chmod 640 /var/www/snapgammon/config.json
-
-# 6. Datastore — kept outside the webroot so a redeploy can never touch it
-mkdir -p /var/db/snapgammon/data
-chown -R snapgammon:snapgammon /var/db/snapgammon
-chmod 750 /var/db/snapgammon /var/db/snapgammon/data
-
-# 7. FLASK_SECRET — generate once, keep it out of rc.conf/process args
-mkdir -p /usr/local/etc/snapgammon
-( umask 077; printf 'FLASK_SECRET=%s\n' "$(openssl rand -hex 32)" \
-    > /usr/local/etc/snapgammon/env )
-chown root:wheel /usr/local/etc/snapgammon/env
-chmod 600 /usr/local/etc/snapgammon/env
-
-# 8. Install the rc script
-install -o root -g wheel -m 555 rc.d/snapgammon /usr/local/etc/rc.d/snapgammon
-
-# 9. syslog — route the "snapgammon" tag to its own logfile
-cat >> /etc/syslog.conf <<'EOF'
-
-!snapgammon
-*.*                                             /var/log/snapgammon.log
-!*
-EOF
-touch /var/log/snapgammon.log
-service syslogd restart
-
-# 10. newsyslog — rotate it
-echo '/var/log/snapgammon.log               root:wheel     644  7     *    @T00  ZC' \
-    >> /etc/newsyslog.conf
-
-# 11. Enable + start
-sysrc snapgammon_enable="YES"
-service snapgammon start
-service snapgammon status
+./deploy.sh
 ```
+
+(On the very first run it'll pause after step 7 for you to edit
+`config.json` with API keys — just re-run once you have.)
 
 Notes:
 - If this jail forwards syslog to the host (e.g. a shared `/var/run/log`
-  socket) instead of running its own `syslogd`, apply steps 9–10 on the host
-  instead of in the jail.
+  socket) instead of running its own `syslogd`, the syslog/newsyslog steps
+  need to be applied on the host instead — the script only touches the
+  jail's own `/etc/syslog.conf`.
 - `SNAPGAMMON_DATA`, `PORT`, `THREADS`, and `FLASK_SECRET` are all read from
-  the process environment (`src/app.py`) — the rc script sets the first three
-  from its `snapgammon_*` variables and sources the rest from
-  `snapgammon_envfile`, so no code changes were needed to support this.
-- After the one-time setup, redeploys are just `./deploy.sh` (code only —
-  `config.json`, `data/`, and `.venv/` are all excluded) followed by
-  `service snapgammon restart`.
+  the process environment (`src/app.py`) — `rc.d/snapgammon` sets the first
+  three from its `snapgammon_*` rc.conf variables and sources the rest from
+  `snapgammon_envfile`, so no application code changes were needed.
 - `opencv-python-headless` isn't installable via pip on FreeBSD; if you want
   the auto-warp feature, `pkg install py311-opencv` into the venv's
   site-packages instead, or install it as a system pip inside the venv with
