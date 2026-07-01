@@ -111,6 +111,8 @@ class GnubgEngine:
         except subprocess.TimeoutExpired:
             raise TimeoutError(f"gnubg timed out after {timeout}s")
         log.debug("gnubg stdout length: %d", len(proc.stdout))
+        if proc.stderr.strip():
+            log.warning("gnubg stderr: %s", proc.stderr.strip())
         return proc.stdout
 
     def analyze(self, gnubg_id: str, plies: int | None = None, is_jacoby: bool = True) -> AnalysisResult:

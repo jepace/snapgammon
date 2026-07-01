@@ -16,6 +16,7 @@ DATA_DIR="${APP_DIR}/data"
 ENV_DIR="/usr/local/etc/snapgammon"
 SVC_USER="snapgammon"
 SVC_GROUP="snapgammon"
+SVC_HOME="/var/db/snapgammon"
 DEST="${JAIL_ROOT}${APP_DIR}"
 
 [ "$(id -u)" -eq 0 ] || { echo "Run as root"; exit 1; }
@@ -41,15 +42,28 @@ install -o root -g wheel -m 555 rc.d/snapgammon "${JAIL_ROOT}/usr/local/etc/rc.d
 # pw(8) -R edits the jail's own passwd/group files directly (no jexec, no
 # process spawned inside the jail) — the user needs to exist there because
 # daemon(8) inside the jail's rc script looks it up via `-u snapgammon`.
+#
+# The account gets a REAL home directory (not /nonexistent): daemon(8) sets
+# HOME from the passwd entry when it drops privilege, and gnubg reads/writes
+# per-user state under $HOME. With /nonexistent as HOME, gnubg analysis
+# silently produced no output — this is why. `-s /usr/sbin/nologin` still
+# blocks interactive login regardless of having a real home dir.
 echo "==> Ensuring service user/group exist in the jail's account database"
 pw -R "$JAIL_ROOT" groupshow "$SVC_GROUP" >/dev/null 2>&1 || \
     pw -R "$JAIL_ROOT" groupadd "$SVC_GROUP"
 pw -R "$JAIL_ROOT" usershow "$SVC_USER" >/dev/null 2>&1 || \
     pw -R "$JAIL_ROOT" useradd "$SVC_USER" -g "$SVC_GROUP" -c "Snapgammon service" \
-        -d /nonexistent -s /usr/sbin/nologin
+        -d "$SVC_HOME" -s /usr/sbin/nologin
+# Idempotently correct the home dir for accounts created before this fix.
+pw -R "$JAIL_ROOT" usermod "$SVC_USER" -d "$SVC_HOME" >/dev/null
 
 SVC_UID=$(pw -R "$JAIL_ROOT" usershow "$SVC_USER" | awk -F: '{print $3}')
 SVC_GID=$(pw -R "$JAIL_ROOT" usershow "$SVC_USER" | awk -F: '{print $4}')
+
+echo "==> Service account home (gnubg's \$HOME — not the position datastore)"
+mkdir -p "${JAIL_ROOT}${SVC_HOME}"
+chown "${SVC_UID}:${SVC_GID}" "${JAIL_ROOT}${SVC_HOME}"
+chmod 750 "${JAIL_ROOT}${SVC_HOME}"
 
 echo "==> Datastore (lives alongside the app — excluded from rsync above,"
 echo "    so a redeploy never touches it)"

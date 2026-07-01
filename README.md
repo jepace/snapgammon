@@ -184,11 +184,17 @@ What it does:
 2. Installs `rc.d/snapgammon` to the jail's `/usr/local/etc/rc.d/`.
 3. Creates the `snapgammon` user/group if missing, via `pw -R <jailroot>` —
    that edits the jail's own passwd/group files directly, no jail execution
-   needed.
+   needed. The account gets a **real home directory** at
+   `/var/db/snapgammon` (not `/nonexistent`) — `daemon(8)` sets `$HOME` from
+   the passwd entry when it drops privilege, and gnubg reads/writes
+   per-user state under `$HOME`; without a real one, gnubg analysis
+   silently produced no output. `-s /usr/sbin/nologin` still blocks
+   interactive login regardless. This step is idempotent, so re-running
+   `deploy.sh` corrects the home dir on accounts created before this fix.
 4. Creates the datastore at `/var/www/snapgammon/data` (alongside the app,
-   where the code has always looked for it), owned by that user —
-   `deploy.sh`'s rsync already excludes `data/`, so a redeploy never
-   touches it.
+   where the code has always looked for it) — a **separate directory from
+   the account's home dir above** — owned by that user. `deploy.sh`'s
+   rsync already excludes `data/`, so a redeploy never touches it.
 5. Copies `config.json.sample` → `config.json` **only if it doesn't already
    exist**, then locks it to the service user, mode `640`.
 6. Generates `FLASK_SECRET` once into `/usr/local/etc/snapgammon/env`
