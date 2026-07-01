@@ -12,7 +12,7 @@ set -eu
 JAIL_NAME="snapgammon"
 JAIL_ROOT="/usr/local/bastille/jails/${JAIL_NAME}/root"
 APP_DIR="/var/www/snapgammon"
-DATA_DIR="/var/db/snapgammon/data"
+DATA_DIR="${APP_DIR}/data"
 ENV_DIR="/usr/local/etc/snapgammon"
 SVC_USER="snapgammon"
 SVC_GROUP="snapgammon"
@@ -51,7 +51,8 @@ pw -R "$JAIL_ROOT" usershow "$SVC_USER" >/dev/null 2>&1 || \
 SVC_UID=$(pw -R "$JAIL_ROOT" usershow "$SVC_USER" | awk -F: '{print $3}')
 SVC_GID=$(pw -R "$JAIL_ROOT" usershow "$SVC_USER" | awk -F: '{print $4}')
 
-echo "==> Datastore (outside the webroot — a redeploy never touches it)"
+echo "==> Datastore (lives alongside the app — excluded from rsync above,"
+echo "    so a redeploy never touches it)"
 mkdir -p "${JAIL_ROOT}${DATA_DIR}"
 chown -R "${SVC_UID}:${SVC_GID}" "${JAIL_ROOT}${DATA_DIR}"
 chmod 750 "${JAIL_ROOT}${DATA_DIR}"

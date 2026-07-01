@@ -185,8 +185,10 @@ What it does:
 3. Creates the `snapgammon` user/group if missing, via `pw -R <jailroot>` —
    that edits the jail's own passwd/group files directly, no jail execution
    needed.
-4. Creates the datastore at `/var/db/snapgammon/data`, outside the webroot
-   and owned by that user — a redeploy can never touch it.
+4. Creates the datastore at `/var/www/snapgammon/data` (alongside the app,
+   where the code has always looked for it), owned by that user —
+   `deploy.sh`'s rsync already excludes `data/`, so a redeploy never
+   touches it.
 5. Copies `config.json.sample` → `config.json` **only if it doesn't already
    exist**, then locks it to the service user, mode `640`.
 6. Generates `FLASK_SECRET` once into `/usr/local/etc/snapgammon/env`

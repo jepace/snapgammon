@@ -33,7 +33,7 @@ load_rc_config "$name"
 : ${snapgammon_runas_user:="snapgammon"}
 : ${snapgammon_runas_group:="snapgammon"}
 : ${snapgammon_dir:="/var/www/snapgammon"}
-: ${snapgammon_data:="/var/db/snapgammon/data"}
+: ${snapgammon_data:="${snapgammon_dir}/data"}
 : ${snapgammon_python:="/usr/local/bin/python3.11"}
 : ${snapgammon_port:="8080"}
 : ${snapgammon_threads:="8"}
