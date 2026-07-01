@@ -23,8 +23,15 @@ rcvar="snapgammon_enable"
 load_rc_config "$name"
 
 : ${snapgammon_enable:="NO"}
-: ${snapgammon_user:="snapgammon"}
-: ${snapgammon_group:="snapgammon"}
+# NOTE: deliberately NOT named snapgammon_user/snapgammon_group — those are
+# rc.subr's magic ${name}_user/${name}_group variables, which make it
+# auto-wrap $command in `su -m` on top of the -u drop daemon(8) already does
+# below. Two privilege drops stacked on each other fail in confusing ways
+# (setusercontext/initgroups needs root, which the outer su already gave up).
+# Pick ONE mechanism — this script uses daemon(8)'s, so these must NOT match
+# that reserved name.
+: ${snapgammon_runas_user:="snapgammon"}
+: ${snapgammon_runas_group:="snapgammon"}
 : ${snapgammon_dir:="/var/www/snapgammon"}
 : ${snapgammon_data:="/var/db/snapgammon/data"}
 : ${snapgammon_python:="/usr/local/bin/python3.11"}
@@ -37,14 +44,14 @@ pidfile="/var/run/${name}/${name}.pid"
 procname="${snapgammon_python}"
 
 command="/usr/sbin/daemon"
-command_args="-f -p ${pidfile} -o ${snapgammon_logfile} -u ${snapgammon_user} ${snapgammon_python} ${snapgammon_dir}/src/app.py"
+command_args="-f -p ${pidfile} -o ${snapgammon_logfile} -u ${snapgammon_runas_user} ${snapgammon_python} ${snapgammon_dir}/src/app.py"
 
 start_precmd="snapgammon_precmd"
 
 snapgammon_precmd()
 {
-	install -d -o "${snapgammon_user}" -g "${snapgammon_group}" -m 750 "$(dirname "${pidfile}")"
-	install -d -o "${snapgammon_user}" -g "${snapgammon_group}" -m 750 "${snapgammon_data}"
+	install -d -o "${snapgammon_runas_user}" -g "${snapgammon_runas_group}" -m 750 "$(dirname "${pidfile}")"
+	install -d -o "${snapgammon_runas_user}" -g "${snapgammon_runas_group}" -m 750 "${snapgammon_data}"
 
 	# Secrets (FLASK_SECRET, API keys if you choose to inject them this way)
 	# live outside the rc.conf/process-list; source them here so they end up
