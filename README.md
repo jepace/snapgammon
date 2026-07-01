@@ -169,56 +169,68 @@ returns). See the tool's docstring for details.
 
 ## Deploying
 
-`deploy.sh` deploys into a FreeBSD bastille jail at
-`/usr/local/bastille/jails/snapgammon/root`. Run as root from the repo root,
-with the jail already created and started (`bastille start snapgammon`).
-It's fully idempotent — the **first run does the one-time setup**, and every
-run after that is just a normal redeploy. Adapt the paths at the top of the
-script for other environments.
+`deploy.sh` places Snapgammon's files into a FreeBSD bastille jail at
+`/usr/local/bastille/jails/snapgammon/root`, with the right ownership and
+permissions. Run as root from the repo root, with the jail already created
+and started (`bastille start snapgammon`). It's **pure file placement** — it
+never runs anything inside the jail and never starts/restarts the service.
+Safe to re-run any time; only touches what's missing or stale. Adapt the
+paths at the top of the script for other environments.
 
-It does all of the following, via `rsync` for the code and `jexec` for
-anything that needs to run inside the jail (users, packages, services):
+What it does:
 
 1. Syncs the app into `/var/www/snapgammon` (excludes `.git`, `config.json`,
-   `data/`, `.venv/`, `rc.d/`, and build artifacts, so those persist).
+   `data/`, `rc.d/`, and build artifacts, so those persist across deploys).
 2. Installs `rc.d/snapgammon` to the jail's `/usr/local/etc/rc.d/`.
-3. Creates the `snapgammon` user/group if missing (unprivileged,
-   `/usr/sbin/nologin`).
-4. Installs `python311` and `gnubg` via `pkg` if missing.
-5. Creates the datastore at `/var/db/snapgammon/data`, outside the webroot,
-   owned by `snapgammon:snapgammon` — a redeploy can never touch it.
-6. Creates/updates the venv at `/var/www/snapgammon/.venv` and installs
-   `requirements.txt` (owned `root:wheel` — read-only to the service user).
-7. Copies `config.json.sample` → `config.json` **only if it doesn't already
-   exist**, then locks it to `snapgammon:snapgammon 640`. On a fresh deploy
-   the script prints a reminder to fill in your API keys and re-run.
-8. Generates `FLASK_SECRET` once into `/usr/local/etc/snapgammon/env`
+3. Creates the `snapgammon` user/group if missing, via `pw -R <jailroot>` —
+   that edits the jail's own passwd/group files directly, no jail execution
+   needed.
+4. Creates the datastore at `/var/db/snapgammon/data`, outside the webroot
+   and owned by that user — a redeploy can never touch it.
+5. Copies `config.json.sample` → `config.json` **only if it doesn't already
+   exist**, then locks it to the service user, mode `640`.
+6. Generates `FLASK_SECRET` once into `/usr/local/etc/snapgammon/env`
    (`600 root:wheel`) if it isn't already there, so sessions survive
    restarts without the secret ever appearing in `rc.conf` or `ps`.
-9. Adds the `syslog.conf`/`newsyslog.conf` entries for the `snapgammon` tag
-   if they're not already present, and restarts `syslogd`.
-10. `sysrc snapgammon_enable=YES` and `service snapgammon restart`, then
-    prints `service snapgammon status`.
+7. Adds the `syslog.conf`/`newsyslog.conf` entries for the `snapgammon` tag
+   if they're not already present (doesn't restart `syslogd` — see below).
 
-So the whole flow, first time and every time after, is just:
+**One-time setup** (and any time `requirements.txt`/packages change) —
+install packages and start the service. This jail is already an isolated,
+disposable environment, so there's no venv — Snapgammon runs straight
+against the jail's system Python. Using [bastille](https://bastillebsd.org/)'s
+own subcommands (no need to know `jexec`):
+
+```sh
+# Runtime deps, straight into the jail
+bastille pkg snapgammon install -y python311 gnubg py311-pip
+
+# App deps, straight into the jail's system site-packages
+bastille cmd snapgammon pip-3.11 install -r /var/www/snapgammon/requirements.txt
+
+# Pick up the syslog.conf change deploy.sh just wrote, then start the service
+bastille service snapgammon syslogd restart
+bastille sysrc snapgammon snapgammon_enable=YES
+bastille service snapgammon snapgammon start
+bastille service snapgammon snapgammon status
+```
+
+After that, a normal redeploy is just:
 
 ```sh
 ./deploy.sh
+bastille service snapgammon snapgammon restart   # only if you want the new code live now
 ```
-
-(On the very first run it'll pause after step 7 for you to edit
-`config.json` with API keys — just re-run once you have.)
 
 Notes:
 - If this jail forwards syslog to the host (e.g. a shared `/var/run/log`
-  socket) instead of running its own `syslogd`, the syslog/newsyslog steps
-  need to be applied on the host instead — the script only touches the
-  jail's own `/etc/syslog.conf`.
+  socket) instead of running its own `syslogd`, apply the syslog/newsyslog
+  restart on the host instead — `deploy.sh` only writes the jail's own
+  `/etc/syslog.conf`.
 - `SNAPGAMMON_DATA`, `PORT`, `THREADS`, and `FLASK_SECRET` are all read from
   the process environment (`src/app.py`) — `rc.d/snapgammon` sets the first
   three from its `snapgammon_*` rc.conf variables and sources the rest from
   `snapgammon_envfile`, so no application code changes were needed.
 - `opencv-python-headless` isn't installable via pip on FreeBSD; if you want
-  the auto-warp feature, `pkg install py311-opencv` into the venv's
-  site-packages instead, or install it as a system pip inside the venv with
-  `--system-site-packages` when creating it.
+  the auto-warp feature, `bastille pkg snapgammon install -y py311-opencv`
+  instead.
