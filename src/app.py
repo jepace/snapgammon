@@ -433,7 +433,7 @@ def _do_analysis(job_id: str) -> None:
         log.warning("Failed to save image for %s: %s", job_id, exc)
 
     _update_job(job_id, warp_msg=warp_msg)
-    log.info("Job %s: image ready (%d bytes), warp=%s",
+    log.debug("Job %s: image ready (%d bytes), warp=%s",
              job_id[:8], len(send_bytes), warp_msg or "off")
 
     prompt = build_prompt(home_corner=home_corner, extra_hints=extra_hints)
@@ -451,14 +451,13 @@ def _do_analysis(job_id: str) -> None:
     for attempt in range(1, MAX_AI_ATTEMPTS + 1):
         _update_job(job_id, status="running", attempt=attempt,
                     message=f"Calling AI… (attempt {attempt})")
-        log.info("Job %s: attempt %d/%d via %s/%s",
+        log.debug("Job %s: attempt %d/%d via %s/%s",
                  job_id[:8], attempt, MAX_AI_ATTEMPTS, provider_name, model)
 
         try:
             result, errors = analyze_board_with_recheck(send_bytes, provider, prompt)
-            log.info("Job %s: done on attempt %d — confidence=%s errors=%d",
+            log.debug("Job %s: done on attempt %d — confidence=%s errors=%d",
                      job_id[:8], attempt, result.get("confidence"), len(errors))
-            log.info("Job %s: model read →\n%s", job_id[:8], _format_board(result))
             _update_job(
                 job_id, status="done", result=result, validation_errors=errors,
                 message="Done" if not errors
@@ -618,7 +617,7 @@ def analyze_image():
         return jsonify(error="Uploaded file is empty"), 400
 
     job_id = str(uuid.uuid4())
-    log.info("Job %s: created (%d bytes)", job_id[:8], len(image_bytes))
+    log.debug("Job %s: created (%d bytes)", job_id[:8], len(image_bytes))
 
     with _jobs_lock:
         _jobs[job_id] = {
@@ -741,7 +740,7 @@ def job_save_result(job_id):
             if new_gnubg_id and new_gnubg_id != old_gnubg_id:
                 job.pop("analysis", None)
 
-    log.info("Job %s: corrections saved", job_id[:8])
+    log.debug("Job %s: corrections saved", job_id[:8])
     return jsonify(ok=True)
 
 
@@ -843,7 +842,7 @@ def job_delete(job_id):
         log.warning("Failed to delete job %s on disk: %s", job_id[:8], exc)
         return jsonify(error="Could not delete this item"), 500
 
-    log.info("Job %s: deleted", job_id[:8])
+    log.debug("Job %s: deleted", job_id[:8])
     return jsonify(ok=True)
 
 
@@ -939,7 +938,7 @@ def decode_id():
         _jobs[job_id] = meta.copy()
         _evict_jobs_locked()
     _prune_job_dirs()
-    log.info("Imported position from ID, job %s", job_id[:8])
+    log.debug("Imported position from ID, job %s", job_id[:8])
     return jsonify(job_id=job_id)
 
 
@@ -1000,7 +999,6 @@ def generate_ids():
         log.warning("generate-ids bad input: %s", exc)
         return jsonify(error="Could not build IDs from the given position"), 400
 
-    log.info("Generated XGID: %s", xgid)
     response = {"xgid": xgid, "gnubg_id": gnubg_id}
 
     analysis_cfg = app_cfg.get("analysis", {})
@@ -1017,9 +1015,8 @@ def generate_ids():
                 response["gnubg_error"] = "Analyzer is busy — please try again."
             else:
                 try:
-                    log.info("Running gnubg analysis (plies=%d, jacoby=%s)", plies, is_jacoby)
+                    log.debug("Running gnubg analysis (plies=%d, jacoby=%s)", plies, is_jacoby)
                     analysis = engine.analyze(gnubg_id, plies=plies, is_jacoby=is_jacoby)
-                    log.info("gnubg returned %d moves", len(analysis.moves))
                     response["moves"] = [
                         {"rank": m.rank, "notation": m.notation,
                          "equity": m.equity, "probabilities": m.probabilities}

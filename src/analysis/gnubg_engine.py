@@ -127,7 +127,7 @@ class GnubgEngine:
             plies=plies, match_id=match_id, position_id=position_id,
         )
 
-        log.info("gnubg: analyzing %s at %d plies", gnubg_id, plies)
+        log.debug("gnubg: analyzing %s at %d plies", gnubg_id, plies)
         output = self._run(commands)
 
         if not output.strip():
@@ -135,7 +135,7 @@ class GnubgEngine:
             return AnalysisResult()
 
         result = _parse(output, plies)
-        log.info("gnubg: %d moves, cube_action=%r", len(result.moves), result.cube_action)
+        log.debug("gnubg: %d moves, cube_action=%r", len(result.moves), result.cube_action)
         if not result.moves and not result.cube_action:
             log.warning("gnubg: no moves or cube action for %s", gnubg_id)
         return result
