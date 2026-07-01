@@ -192,8 +192,15 @@ What it does:
 6. Generates `FLASK_SECRET` once into `/usr/local/etc/snapgammon/env`
    (`600 root:wheel`) if it isn't already there, so sessions survive
    restarts without the secret ever appearing in `rc.conf` or `ps`.
-7. Adds the `syslog.conf`/`newsyslog.conf` entries for the `snapgammon` tag
-   if they're not already present (doesn't restart `syslogd` — see below).
+7. Touches `/var/log/snapgammon.log` (`root:wheel`) and adds a
+   `newsyslog.conf` entry for it if not already present.
+
+**Logging**: `rc.d/snapgammon` runs the app under `daemon(8) -o
+/var/log/snapgammon.log`, which appends the child's stdout/stderr straight
+to that file — no `syslogd`/`syslog.conf` wiring needed. (An earlier version
+of this script tried routing through `syslogd` via `daemon -s/-T`, but that
+option's syslog-priority parsing turned out to be unreliable across FreeBSD
+versions — a plain logfile is simpler and just works.)
 
 **One-time setup** (and any time `requirements.txt`/packages change) —
 install packages and start the service. This jail is already an isolated,
@@ -208,8 +215,7 @@ bastille pkg snapgammon install -y python311 gnubg py311-pip
 # App deps, straight into the jail's system site-packages
 bastille cmd snapgammon pip-3.11 install -r /var/www/snapgammon/requirements.txt
 
-# Pick up the syslog.conf change deploy.sh just wrote, then start the service
-bastille service snapgammon syslogd restart
+# Enable + start the service
 bastille sysrc snapgammon snapgammon_enable=YES
 bastille service snapgammon snapgammon start
 bastille service snapgammon snapgammon status
@@ -223,10 +229,6 @@ bastille service snapgammon snapgammon restart   # only if you want the new code
 ```
 
 Notes:
-- If this jail forwards syslog to the host (e.g. a shared `/var/run/log`
-  socket) instead of running its own `syslogd`, apply the syslog/newsyslog
-  restart on the host instead — `deploy.sh` only writes the jail's own
-  `/etc/syslog.conf`.
 - `SNAPGAMMON_DATA`, `PORT`, `THREADS`, and `FLASK_SECRET` are all read from
   the process environment (`src/app.py`) — `rc.d/snapgammon` sets the first
   three from its `snapgammon_*` rc.conf variables and sources the rest from

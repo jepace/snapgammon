@@ -73,11 +73,7 @@ fi
 chown root:wheel "${JAIL_ROOT}${ENV_DIR}/env"
 chmod 600 "${JAIL_ROOT}${ENV_DIR}/env"
 
-echo "==> syslog.conf / newsyslog.conf entries"
-SYSLOG_CONF="${JAIL_ROOT}/etc/syslog.conf"
-if ! grep -q '^!snapgammon$' "$SYSLOG_CONF" 2>/dev/null; then
-    printf '\n!snapgammon\n*.*\t\t\t\t\t\t/var/log/snapgammon.log\n!*\n' >> "$SYSLOG_CONF"
-fi
+echo "==> Log file + newsyslog.conf entry"
 [ -f "${JAIL_ROOT}/var/log/snapgammon.log" ] || : > "${JAIL_ROOT}/var/log/snapgammon.log"
 chown root:wheel "${JAIL_ROOT}/var/log/snapgammon.log"
 
