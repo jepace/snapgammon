@@ -73,15 +73,19 @@ fi
 chown root:wheel "${JAIL_ROOT}${ENV_DIR}/env"
 chmod 600 "${JAIL_ROOT}${ENV_DIR}/env"
 
+# daemon(8)'s -o opens the log file AFTER dropping privileges to
+# ${SVC_USER}, so the file has to be writable by that user, not root.
 echo "==> Log file + newsyslog.conf entry"
 [ -f "${JAIL_ROOT}/var/log/snapgammon.log" ] || : > "${JAIL_ROOT}/var/log/snapgammon.log"
-chown root:wheel "${JAIL_ROOT}/var/log/snapgammon.log"
+chown "${SVC_UID}:${SVC_GID}" "${JAIL_ROOT}/var/log/snapgammon.log"
+chmod 640 "${JAIL_ROOT}/var/log/snapgammon.log"
 
 NEWSYSLOG_CONF="${JAIL_ROOT}/etc/newsyslog.conf"
-if ! grep -q '^/var/log/snapgammon\.log' "$NEWSYSLOG_CONF" 2>/dev/null; then
-    echo '/var/log/snapgammon.log		root:wheel	644  7	   *    @T00  ZC' \
-        >> "$NEWSYSLOG_CONF"
+if [ -f "$NEWSYSLOG_CONF" ] && grep -q '^/var/log/snapgammon\.log' "$NEWSYSLOG_CONF"; then
+    sed -i '' '/^\/var\/log\/snapgammon\.log/d' "$NEWSYSLOG_CONF"
 fi
+echo "/var/log/snapgammon.log		${SVC_USER}:${SVC_GROUP}	640  7	   *    @T00  ZC" \
+    >> "$NEWSYSLOG_CONF"
 
 echo "==> Done — files are in place. Nothing was started."
 echo "    First deploy? See README.md 'FreeBSD / rc.d' for the one-time"

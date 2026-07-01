@@ -192,13 +192,16 @@ What it does:
 6. Generates `FLASK_SECRET` once into `/usr/local/etc/snapgammon/env`
    (`600 root:wheel`) if it isn't already there, so sessions survive
    restarts without the secret ever appearing in `rc.conf` or `ps`.
-7. Touches `/var/log/snapgammon.log` (`root:wheel`) and adds a
-   `newsyslog.conf` entry for it if not already present.
+7. Touches `/var/log/snapgammon.log`, owned by the service user, mode
+   `640`, and (re)writes its `newsyslog.conf` rotation entry to match.
 
 **Logging**: `rc.d/snapgammon` runs the app under `daemon(8) -o
 /var/log/snapgammon.log`, which appends the child's stdout/stderr straight
-to that file — no `syslogd`/`syslog.conf` wiring needed. (An earlier version
-of this script tried routing through `syslogd` via `daemon -s/-T`, but that
+to that file — no `syslogd`/`syslog.conf` wiring needed. `daemon(8)` opens
+that file *after* dropping privileges to the service user (`-u snapgammon`),
+so it has to be owned/writable by that user, not root — `newsyslog` still
+rotates it fine since root ignores file permissions. (An earlier version of
+this script tried routing through `syslogd` via `daemon -s/-T`, but that
 option's syslog-priority parsing turned out to be unreliable across FreeBSD
 versions — a plain logfile is simpler and just works.)
 
