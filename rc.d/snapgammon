@@ -47,6 +47,7 @@ command="/usr/sbin/daemon"
 command_args="-f -p ${pidfile} -o ${snapgammon_logfile} -u ${snapgammon_runas_user} ${snapgammon_python} ${snapgammon_dir}/src/app.py"
 
 start_precmd="snapgammon_precmd"
+stop_postcmd="snapgammon_stop_postcmd"
 
 snapgammon_precmd()
 {
@@ -63,6 +64,32 @@ snapgammon_precmd()
 	export SNAPGAMMON_DATA="${snapgammon_data}"
 	export PORT="${snapgammon_port}"
 	export THREADS="${snapgammon_threads}"
+}
+
+# rc.subr's own stop doesn't reliably wait long enough for a busy
+# python/waitress process to fully exit before handing control back —
+# `restart` would then have `start` see the old pid still technically alive
+# and refuse to run, requiring a manual `sleep` between stop and start.
+# Block here until the pidfile's process is actually gone (up to 15s),
+# escalating to SIGKILL if it won't die, so stop/restart are safe to run
+# back-to-back without a manual wait.
+snapgammon_stop_postcmd()
+{
+	_sg_n=0
+	while [ ${_sg_n} -lt 15 ]; do
+		[ -f "${pidfile}" ] || return 0
+		_sg_pid=$(cat "${pidfile}" 2>/dev/null)
+		if [ -z "${_sg_pid}" ] || ! kill -0 "${_sg_pid}" 2>/dev/null; then
+			return 0
+		fi
+		sleep 1
+		_sg_n=$((_sg_n + 1))
+	done
+	if [ -n "${_sg_pid}" ] && kill -0 "${_sg_pid}" 2>/dev/null; then
+		warn "snapgammon didn't exit within 15s of SIGTERM; sending SIGKILL"
+		kill -9 "${_sg_pid}" 2>/dev/null
+	fi
+	rm -f "${pidfile}"
 }
 
 run_rc_command "$1"
