@@ -504,19 +504,25 @@ function updatePipCounts() {
 function parseNotation(s) {
   const moves = [];
   for (const part of (s || '').trim().split(/\s+/)) {
-    const clean = part.replace(/\*/g, '');
-    const mMult = clean.match(/^(.+)\((\d+)\)$/);
-    const seg = mMult ? mMult[1] : clean;
+    const mMult = part.match(/^(.+)\((\d+)\)$/);
+    const seg  = mMult ? mMult[1] : part;
     const mult = mMult ? parseInt(mMult[2]) : 1;
-    const slash = seg.indexOf('/');
-    if (slash < 0) continue;
-    const fromS = seg.slice(0, slash).toLowerCase();
-    const toS   = seg.slice(slash + 1).toLowerCase();
-    const from  = fromS === 'bar' ? 'bar' : parseInt(fromS);
-    const to    = toS   === 'off' ? 'off' : parseInt(toS);
-    if (from !== 'bar' && isNaN(from)) continue;
-    if (to   !== 'off' && isNaN(to))   continue;
-    for (let i = 0; i < mult; i++) moves.push({from, to, hit: part.includes('*')});
+    // A compound move like "16/15*/9" is one checker hopping through
+    // several waypoints in a single token — split on EVERY '/', not just
+    // the first, so each hop becomes its own arrow.
+    const waypoints = seg.split('/').map(w => {
+      const hit = w.includes('*');
+      const clean = w.replace(/\*/g, '').toLowerCase();
+      const val = clean === 'bar' ? 'bar' : clean === 'off' ? 'off' : parseInt(clean);
+      return {val, hit};
+    });
+    if (waypoints.length < 2) continue;
+    if (waypoints.some(w => w.val !== 'bar' && w.val !== 'off' && isNaN(w.val))) continue;
+    for (let i = 0; i < mult; i++) {
+      for (let j = 0; j < waypoints.length - 1; j++) {
+        moves.push({from: waypoints[j].val, to: waypoints[j + 1].val, hit: waypoints[j + 1].hit});
+      }
+    }
   }
   return moves;
 }
