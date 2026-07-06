@@ -56,6 +56,11 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET") or os.urandom(24)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
+# Jinja only re-reads templates from disk when app.debug is on, which it
+# isn't in production — without this, a template edit + deploy.sh (which
+# deliberately never restarts the service) silently keeps serving whatever
+# was compiled into memory when the process started.
+app.config["TEMPLATES_AUTO_RELOAD"] = True
 
 if not os.environ.get("FLASK_SECRET"):
     log.warning("FLASK_SECRET not set — using a random key (sessions reset on restart)")
