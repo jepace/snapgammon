@@ -219,7 +219,10 @@ function renderBoardSVG(result, opts) {
     }
 
     // Destination: centre of where the checker lands (current count = next slot), then increment.
+    // 'off' has no stacked slots — it's a single dot showing a count (see offChecker
+    // above) — so every bear-off arrow converges on that same fixed point.
     function dstXY(pt) {
+      if (pt === 'off') return [sx, H - M - R - 2];
       const n = +pt;
       const bi = bottomOrder.indexOf(n);
       const isTop = bi < 0;
@@ -234,7 +237,6 @@ function renderBoardSVG(result, opts) {
          + `<polygon points="0 0,8 3,0 6" fill="${ac}"/></marker></defs>`;
 
     for (const {from, to} of opts.arrows) {
-      if (to === 'off') continue;
       const [fx, fy] = srcXY(from);
       const [tx, ty] = dstXY(to);
       svg += `<line x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" `

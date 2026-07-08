@@ -581,7 +581,7 @@ function onMoveClick(row) {
   _selectedMoveRow = row;
   row.classList.add('move-selected');
   const moves = parseNotation(notation);
-  const arrows = moves.filter(m => m.to !== 'off').map(({from, to}) => ({from, to}));
+  const arrows = moves.map(({from, to}) => ({from, to}));
   _renderBoardOnly(boardResult, arrows, row.dataset.arrowColor);
 }
 
