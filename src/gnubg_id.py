@@ -5,14 +5,24 @@ Spec: https://www.gnu.org/software/gnubg/manual/html_node/
       A-technical-description-of-the-Match-ID.html
 
 Position ID (14 chars): 80-bit little-endian blob, base64-encoded, padding stripped.
-  Bits  0-39: opponent (not on roll) checker positions
-  Bits 40-79: player on roll checker positions
 
-  Each 40-bit block is built by iterating through positions pt1 … pt24, then bar.
-  (Note: the official spec says bar first, but empirical testing shows gnubg uses
-  pt1…pt24 first and bar last — the _encode_player_40 function reflects this.)
-  For each position with n checkers: write n '1' bits then one '0' bit.
-  Pad to 40 bits with zeros.  Bits are stored LSB-first within each byte.
+  This is a SINGLE CONTINUOUS bitstream (not two independently-padded 40-bit
+  halves — an earlier version of this file assumed that, and it silently
+  produced a corrupt ID for any position where either player had already
+  borne a checker off, because that player's run then takes fewer than 40
+  bits and the next player's data starts wherever the stream actually left
+  off, not at a fixed bit-40 boundary):
+
+    for player in (opponent, on-roll):     # opponent's runs first (low bits)
+        for pt in pt1..pt24, then bar:     # bar LAST
+            write n '1' bits (n = checkers on that point), then one '0' bit
+
+  Bits are stored LSB-first, packed into a 10-byte (80-bit) little-endian
+  buffer, left over bits at the end zero-padded. Verified against gnubg's
+  own reported Position ID for both the standard starting position (full
+  board, no bear-off — the fixed-40-bit-lane bug happened to coincide with
+  the correct answer here, which is how it went unnoticed) and a bear-off
+  position (where the two disagree).
 
   Player 1's checkers are encoded from *their own* perspective, so their point i
   equals player 0's point (25 - i).
@@ -40,29 +50,20 @@ import math
 
 # ── Position ID ───────────────────────────────────────────────────────────────
 
-def _encode_player_40(bar: int, pts: list[int]) -> int:
-    """Return a 40-bit integer encoding one player's checker positions.
+def _write_runs(bits: list[int], bar: int, pts: list[int]) -> None:
+    """Append one player's run-length-encoded checker positions to `bits`.
 
-    bar: checkers on the bar (>= 0).
     pts: list of 24 ints — pts[0] = point 1 (home), pts[23] = point 24 (start).
-    Bits are placed LSB-first (bit 0 = first bit written).
-
-    Encoding order: pt1, pt2, …, pt24, bar  (bar is LAST, not first).
+    Encoding order: pt1, pt2, …, pt24, bar (bar is LAST). For each slot with
+    n checkers, appends n '1' bits then one '0' bit — NOT padded to a fixed
+    width, so the next player's runs start immediately after this player's
+    last terminator bit.
     """
-    value = 0
-    bit = 0
-
-    def write(n_checkers: int) -> None:
-        nonlocal value, bit
-        for _ in range(n_checkers):
-            value |= 1 << bit
-            bit += 1
-        bit += 1  # advance: write implicit 0
-
     for count in pts:   # points 1-24 first
-        write(count)
-    write(bar)          # bar last
-    return value
+        bits.extend([1] * count)
+        bits.append(0)
+    bits.extend([1] * bar)   # bar last
+    bits.append(0)
 
 
 def board_to_gnubg_position_id(board: list[int]) -> str:
@@ -81,14 +82,22 @@ def board_to_gnubg_position_id(board: list[int]) -> str:
     p1_bar = max(0, -board[25])
     p1_pts = [max(0, -board[25 - i]) for i in range(1, 25)]
 
-    p0_bits = _encode_player_40(p0_bar, p0_pts)
-    p1_bits = _encode_player_40(p1_bar, p1_pts)
+    # gnubg writes the OPPONENT's runs first (low bits), then the on-roll
+    # player's (continuing the same bitstream, not a fixed 40-bit boundary)
+    # — verified against gnubg's own output. Writing the on-roll player
+    # first makes gnubg analyse the wrong player's moves.
+    bits: list[int] = []
+    _write_runs(bits, p1_bar, p1_pts)
+    _write_runs(bits, p0_bar, p0_pts)
+    if len(bits) > 80:
+        raise ValueError("board has too many checkers to encode (>15 for one side)")
+    bits.extend([0] * (80 - len(bits)))
 
-    # gnubg stores the player ON ROLL in the HIGH 40 bits (bits 40-79) and the
-    # opponent in the low 40 bits — verified against gnubg's own output. Encoding
-    # the on-roll player low makes gnubg analyse the wrong player's moves.
-    combined = p1_bits | (p0_bits << 40)
-    raw = combined.to_bytes(10, "little")
+    value = 0
+    for i, b in enumerate(bits):
+        if b:
+            value |= 1 << i
+    raw = value.to_bytes(10, "little")
     return base64.b64encode(raw).decode().rstrip("=")
 
 
@@ -173,22 +182,24 @@ def generate_gnubg_id(board: list[int], match: dict) -> str:
 
 # ── Decoders ─────────────────────────────────────────────────────────────────
 
-def _decode_player_40(value: int) -> tuple[int, list[int]]:
-    """Reverse of _encode_player_40.  Returns (bar, pts) where pts[0]=pt1…pts[23]=pt24."""
+def _read_runs(bits: list[int], pos: int) -> tuple[int, list[int], int]:
+    """Reverse of _write_runs. Returns (bar, pts, next_pos) reading from `bits`
+    starting at `pos` — continuing wherever the previous player's stream left
+    off, not a fixed 40-bit boundary (see module docstring)."""
     pts = []
-    bit = 0
     for _ in range(24):
         count = 0
-        while bit < 40 and (value >> bit) & 1:
+        while pos < len(bits) and bits[pos]:
             count += 1
-            bit += 1
-        bit += 1  # skip terminating 0
+            pos += 1
+        pos += 1  # skip terminating 0
         pts.append(count)
-    count = 0
-    while bit < 40 and (value >> bit) & 1:
-        count += 1
-        bit += 1
-    return count, pts  # bar, pts[0..23]
+    bar = 0
+    while pos < len(bits) and bits[pos]:
+        bar += 1
+        pos += 1
+    pos += 1  # skip terminating 0
+    return bar, pts, pos  # bar, pts[0..23], next_pos
 
 
 def decode_gnubg_position_id(pos_id: str) -> list[int]:
@@ -198,13 +209,11 @@ def decode_gnubg_position_id(pos_id: str) -> list[int]:
     """
     padded = pos_id + "=" * ((4 - len(pos_id) % 4) % 4)
     raw = base64.b64decode(padded)
-    combined = int.from_bytes(raw, "little")
+    value = int.from_bytes(raw, "little")
+    bits = [(value >> i) & 1 for i in range(80)]
 
-    p0_bits = (combined >> 40) & ((1 << 40) - 1)  # on-roll player (high 40)
-    p1_bits =  combined        & ((1 << 40) - 1)  # opponent (low 40)
-
-    p0_bar, p0_pts = _decode_player_40(p0_bits)
-    p1_bar, p1_pts = _decode_player_40(p1_bits)
+    p1_bar, p1_pts, next_pos = _read_runs(bits, 0)   # opponent — written first
+    p0_bar, p0_pts, _        = _read_runs(bits, next_pos)  # on-roll — continues stream
 
     # p1's own point i = p0's point (25-i), so p1's checkers at p0's point j
     # = p1_pts[(25-j)-1] = p1_pts[24-j]
