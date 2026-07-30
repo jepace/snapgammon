@@ -190,7 +190,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   try {
     const saved = localStorage.getItem('snapgammon-sort');
-    if (saved) sortJobs(saved, false);
+    if (saved) {
+      let state;
+      try { state = JSON.parse(saved); } catch(e) { state = {by: saved, dir: 1}; }
+      if (state && state.by) sortJobs(state.by, {fromStorage: state});
+    }
   } catch(e) {}
 });
 
@@ -314,25 +318,55 @@ async function rerun(jobId) {
   }
 }
 
-function sortJobs(by, save = true) {
+let _sortBy = null;
+let _sortDir = 1;
+
+const _SORT_LABELS = {
+  newest: {1: 'Newest', '-1': 'Oldest'},
+  name:   {1: 'Name A–Z', '-1': 'Name Z–A'},
+};
+
+function sortJobs(by, opts) {
+  opts = opts || {};
+  if (opts.fromStorage) {
+    _sortBy = opts.fromStorage.by;
+    _sortDir = opts.fromStorage.dir === -1 ? -1 : 1;
+  } else if (by === _sortBy) {
+    _sortDir *= -1;             // same button clicked again — reverse
+  } else {
+    _sortBy = by;
+    _sortDir = 1;                // switched columns — start at the default direction
+  }
+
   const list = document.getElementById('job-list');
   if (!list) return;
   const cards = Array.from(list.querySelectorAll('.job'));
   cards.sort((a, b) => {
-    if (by === 'name') {
+    let cmp;
+    if (_sortBy === 'name') {
       const na = a.dataset.name || '￿';
       const nb = b.dataset.name || '￿';
-      return na === nb ? 0 : na < nb ? -1 : 1;
+      cmp = na === nb ? 0 : na < nb ? -1 : 1;
+    } else {
+      const da = a.dataset.modified || '';
+      const db = b.dataset.modified || '';
+      cmp = da === db ? 0 : da > db ? -1 : 1;
     }
-    const da = a.dataset.modified || '';
-    const db = b.dataset.modified || '';
-    return da === db ? 0 : da > db ? -1 : 1;
+    return cmp * _sortDir;
   });
   cards.forEach(c => list.appendChild(c));
+
   document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
-  const active = document.getElementById('sort-' + by);
-  if (active) active.classList.add('active');
-  if (save) try { localStorage.setItem('snapgammon-sort', by); } catch(e) {}
+  const active = document.getElementById('sort-' + _sortBy);
+  if (active) {
+    active.classList.add('active');
+    const label = _SORT_LABELS[_sortBy];
+    if (label) active.textContent = label[_sortDir];
+  }
+
+  if (!opts.fromStorage) {
+    try { localStorage.setItem('snapgammon-sort', JSON.stringify({by: _sortBy, dir: _sortDir})); } catch(e) {}
+  }
 }
 
 function pollRerun(origJobId, newJobId) {
