@@ -8,6 +8,7 @@ Production notes:
 - Uploads are size-capped via MAX_CONTENT_LENGTH.
 """
 
+import collections
 import json
 import logging
 import os
@@ -17,10 +18,10 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from flask import Flask, render_template, request, jsonify, send_file, abort, redirect
+from flask import Flask, render_template, request, jsonify, send_file, abort, redirect, session, url_for
 
 import config as cfg
 from vision.board_detector import load_image, detect_and_warp, bgr_to_jpeg_bytes, CV2_AVAILABLE
@@ -54,6 +55,12 @@ _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET") or os.urandom(24)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
+# Jinja only re-reads templates from disk when app.debug is on, which it
+# isn't in production — without this, a template edit + deploy.sh (which
+# deliberately never restarts the service) silently keeps serving whatever
+# was compiled into memory when the process started.
+app.config["TEMPLATES_AUTO_RELOAD"] = True
 
 if not os.environ.get("FLASK_SECRET"):
     log.warning("FLASK_SECRET not set — using a random key (sessions reset on restart)")
@@ -80,7 +87,6 @@ _gnubg_lock = threading.Lock()
 # Per-IP rate limiting: maps IP → deque of request timestamps (sliding window).
 _rate_limit: dict[str, "collections.deque[float]"] = {}
 _rate_limit_lock = threading.Lock()
-import collections as _collections
 
 
 def _check_rate_limit(ip: str) -> bool:
@@ -90,7 +96,7 @@ def _check_rate_limit(ip: str) -> bool:
     with _rate_limit_lock:
         dq = _rate_limit.get(ip)
         if dq is None:
-            dq = _collections.deque()
+            dq = collections.deque()
             _rate_limit[ip] = dq
         # Evict timestamps outside the sliding window.
         while dq and dq[0] < cutoff:
@@ -141,6 +147,85 @@ def _safe_int(value, default: int = 0) -> int:
         return default
 
 
+MAX_TAGS_PER_JOB = 12
+MAX_TAG_LEN      = 30
+UNTAGGED_KEY     = "__untagged__"
+
+
+def _sanitize_tags(raw) -> list[str]:
+    """Normalize a client-supplied tag list/string into a safe list.
+
+    Accepts a JSON list or a comma-separated string. Trims each tag, drops
+    empties, dedupes case-insensitively (first-seen casing wins), caps the
+    count and each tag's length. Never trusts the client with arbitrary length.
+    """
+    if isinstance(raw, str):
+        parts = raw.split(",")
+    elif isinstance(raw, list):
+        parts = raw
+    else:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        tag = str(part).strip()[:MAX_TAG_LEN].strip()
+        if not tag:
+            continue
+        key = tag.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(tag)
+        if len(out) >= MAX_TAGS_PER_JOB:
+            break
+    return out
+
+
+def _folder_index() -> tuple[list[tuple[str, int]], int]:
+    """Scan all done positions once and tally tags into folders.
+
+    Returns (folders, untagged_count) where folders is a list of
+    (display_tag, count) sorted case-insensitively. Display casing is whatever
+    was seen first for a given lowercased key.
+    """
+    counts: dict[str, int] = {}        # lower-key -> count
+    display: dict[str, str] = {}       # lower-key -> first-seen display
+    untagged = 0
+    try:
+        entries = list(DATA_DIR.iterdir())
+    except OSError:
+        entries = []
+    for d in entries:
+        meta_path = d / "meta.json"
+        if not meta_path.exists():
+            continue
+        try:
+            meta = json.loads(meta_path.read_text())
+        except (json.JSONDecodeError, OSError):
+            continue
+        if meta.get("status") != "done":
+            continue
+        tags = meta.get("tags") or []
+        if not isinstance(tags, list) or not tags:
+            untagged += 1
+            continue
+        for tag in tags:
+            key = str(tag).lower()
+            counts[key] = counts.get(key, 0) + 1
+            display.setdefault(key, str(tag))
+    folders = sorted(
+        ((display[k], counts[k]) for k in counts),
+        key=lambda t: t[0].lower(),
+    )
+    return folders, untagged
+
+
+def _all_tags() -> list[str]:
+    """Distinct tag display strings across all saved positions (for autocomplete)."""
+    folders, _ = _folder_index()
+    return [tag for tag, _ in folders]
+
+
 def _is_valid_job_id(job_id: str) -> bool:
     return bool(_UUID_RE.match(job_id or ""))
 
@@ -165,6 +250,46 @@ def _get_gnubg(analysis_cfg: dict):
         except Exception as exc:
             log.error("gnubg engine failed to start: %s", exc)
             return None, str(exc)
+
+
+def _build_gnubg_id_from_meta(meta: dict) -> str:
+    """Re-derive the gnubg ID from stored result+form data."""
+    result = meta.get("result") or {}
+    form   = meta.get("form")   or {}
+    i_am_on_roll = form.get("whos_turn") == "me"
+    board = claude_result_to_board(result, player_is_p1=i_am_on_roll)
+
+    cube_owner_raw = form.get("cube_owner", "center")
+    if cube_owner_raw == "center":
+        cube_owner = 0
+    elif cube_owner_raw == "me":
+        cube_owner = 1 if i_am_on_roll else -1
+    else:
+        cube_owner = -1 if i_am_on_roll else 1
+
+    cube_value = _safe_int(form.get("cube_value"), 1) or 1
+    if cube_owner == 0:
+        cube_value = 1
+
+    dice_input = str(form.get("dice", "")).strip()
+    dice = dice_input if (dice_input.isdigit() and len(dice_input) == 2) else "00"
+
+    my_score  = _safe_int(form.get("my_score"), 0)
+    opp_score = _safe_int(form.get("opp_score"), 0)
+    p1_score, p2_score = (my_score, opp_score) if i_am_on_roll else (opp_score, my_score)
+
+    match = {
+        "cube_value":   cube_value,
+        "cube_owner":   cube_owner,
+        "turn":         1,
+        "dice":         dice,
+        "p1_score":     max(0, p1_score),
+        "p2_score":     max(0, p2_score),
+        "is_crawford":  bool(form.get("is_crawford", False)),
+        "is_jacoby":    bool(form.get("is_jacoby", False)),
+        "match_length": max(0, _safe_int(form.get("match_length"), 0)),
+    }
+    return generate_gnubg_id(board, match)
 
 
 def _provider_ready() -> tuple[str, str, str, str | None]:
@@ -313,7 +438,7 @@ def _do_analysis(job_id: str) -> None:
         log.warning("Failed to save image for %s: %s", job_id, exc)
 
     _update_job(job_id, warp_msg=warp_msg)
-    log.info("Job %s: image ready (%d bytes), warp=%s",
+    log.debug("Job %s: image ready (%d bytes), warp=%s",
              job_id[:8], len(send_bytes), warp_msg or "off")
 
     prompt = build_prompt(home_corner=home_corner, extra_hints=extra_hints)
@@ -331,14 +456,13 @@ def _do_analysis(job_id: str) -> None:
     for attempt in range(1, MAX_AI_ATTEMPTS + 1):
         _update_job(job_id, status="running", attempt=attempt,
                     message=f"Calling AI… (attempt {attempt})")
-        log.info("Job %s: attempt %d/%d via %s/%s",
+        log.debug("Job %s: attempt %d/%d via %s/%s",
                  job_id[:8], attempt, MAX_AI_ATTEMPTS, provider_name, model)
 
         try:
             result, errors = analyze_board_with_recheck(send_bytes, provider, prompt)
-            log.info("Job %s: done on attempt %d — confidence=%s errors=%d",
+            log.debug("Job %s: done on attempt %d — confidence=%s errors=%d",
                      job_id[:8], attempt, result.get("confidence"), len(errors))
-            log.info("Job %s: model read →\n%s", job_id[:8], _format_board(result))
             _update_job(
                 job_id, status="done", result=result, validation_errors=errors,
                 message="Done" if not errors
@@ -371,6 +495,40 @@ def _do_analysis(job_id: str) -> None:
             _update_job(job_id, status="retrying",
                         message=f"AI {err_type} — retrying in {delay}s (attempt {attempt})")
             time.sleep(delay)
+
+
+# ── Auth ─────────────────────────────────────────────────────────────────────
+
+_AUTH_PASSWORD = app_cfg.get("password", "")
+
+_PUBLIC_ENDPOINTS = {"login", "healthz", "static"}
+
+@app.before_request
+def require_login():
+    if not _AUTH_PASSWORD:
+        return  # no password configured — open access
+    if request.endpoint in _PUBLIC_ENDPOINTS:
+        return
+    if not session.get("authenticated"):
+        return redirect(url_for("login", next=request.path))
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if not _AUTH_PASSWORD:
+        return redirect(url_for("index"))
+    error = None
+    if request.method == "POST":
+        if request.form.get("password") == _AUTH_PASSWORD:
+            session["authenticated"] = True
+            session.permanent = True
+            return redirect(request.args.get("next") or url_for("index"))
+        error = "Wrong password."
+    return render_template("login.html", error=error)
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -411,6 +569,7 @@ def edit_position(job_id):
     return render_template("edit.html", job=meta,
         analysis_enabled=analysis_cfg.get("enabled", False),
         analysis_plies=int(analysis_cfg.get("plies", 4)),
+        all_tags=_all_tags(),
     )
 
 
@@ -463,7 +622,7 @@ def analyze_image():
         return jsonify(error="Uploaded file is empty"), 400
 
     job_id = str(uuid.uuid4())
-    log.info("Job %s: created (%d bytes)", job_id[:8], len(image_bytes))
+    log.debug("Job %s: created (%d bytes)", job_id[:8], len(image_bytes))
 
     with _jobs_lock:
         _jobs[job_id] = {
@@ -531,11 +690,12 @@ def job_save_result(job_id):
     result = {k: data[k] for k in allowed if k in data}
     name  = str(data.get("name",  "")).strip()[:80]
     notes = str(data.get("notes", "")).strip()[:1000]
+    tags  = _sanitize_tags(data.get("tags"))
 
     # Match settings (dice/cube/perspective/scores) — keep only known keys.
     form_in = data.get("form") if isinstance(data.get("form"), dict) else {}
     form_keys = ("your_color", "whos_turn", "cube_owner", "cube_value",
-                 "my_score", "opp_score", "match_length", "dice", "is_crawford")
+                 "my_score", "opp_score", "match_length", "dice", "is_crawford", "is_jacoby")
     form = {k: form_in[k] for k in form_keys if k in form_in}
 
     meta_path = _job_dir(job_id) / "meta.json"
@@ -549,14 +709,22 @@ def job_save_result(job_id):
         except (json.JSONDecodeError, OSError):
             return jsonify(error="Job metadata is unavailable"), 500
 
+        # Canonical, portable position record — the IDs encode board+cube+dice+
+        # scores+turn. Stored alongside the structured data the editor uses.
+        new_gnubg_id = str(data.get("gnubg_id", ""))[:120]
+        old_gnubg_id = meta.get("gnubg_id", "")
+        # If the position itself changed, drop cached analysis so the next
+        # request re-runs gnubg rather than returning stale results.
+        if new_gnubg_id and new_gnubg_id != old_gnubg_id:
+            meta.pop("analysis", None)
+
         meta["result"] = result
         meta["name"] = name
         meta["notes"] = notes
+        meta["tags"] = tags
         meta["form"] = form
-        # Canonical, portable position record — the IDs encode board+cube+dice+
-        # scores+turn. Stored alongside the structured data the editor uses.
         meta["xgid"] = str(data.get("xgid", ""))[:120]
-        meta["gnubg_id"] = str(data.get("gnubg_id", ""))[:120]
+        meta["gnubg_id"] = new_gnubg_id
         meta["corrected"] = True
         meta["corrected_at"] = _now()
 
@@ -574,9 +742,52 @@ def job_save_result(job_id):
         if job is not None:
             job["result"] = result
             job["corrected"] = True
+            if new_gnubg_id and new_gnubg_id != old_gnubg_id:
+                job.pop("analysis", None)
 
-    log.info("Job %s: corrections saved", job_id[:8])
+    log.debug("Job %s: corrections saved", job_id[:8])
     return jsonify(ok=True)
+
+
+@app.route("/job/<job_id>/tags", methods=["POST"])
+def job_save_tags(job_id):
+    """Lightweight tags-only update (used by the saved-list quick editor).
+
+    Touches only meta['tags'] so it can't clobber the board or analysis.
+    """
+    if not _is_valid_job_id(job_id):
+        return jsonify(error="Invalid job id"), 400
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Invalid data"), 400
+    tags = _sanitize_tags(data.get("tags"))
+
+    meta_path = _job_dir(job_id) / "meta.json"
+    if not meta_path.exists():
+        return jsonify(error="Job not found"), 404
+
+    with _meta_lock:
+        try:
+            meta = json.loads(meta_path.read_text())
+        except (json.JSONDecodeError, OSError):
+            return jsonify(error="Job metadata is unavailable"), 500
+
+        meta["tags"] = tags
+        try:
+            tmp = meta_path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(meta, indent=2))
+            tmp.replace(meta_path)
+        except OSError as exc:
+            log.warning("Failed to save tags for %s: %s", job_id[:8], exc)
+            return jsonify(error="Could not save tags"), 500
+
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if job is not None:
+            job["tags"] = tags
+
+    return jsonify(ok=True, tags=tags)
 
 
 @app.route("/job/<job_id>/analysis", methods=["POST"])
@@ -590,7 +801,7 @@ def job_save_analysis(job_id):
         return jsonify(error="Invalid data"), 400
 
     allowed = ("dice", "plies", "moves", "cube_action", "cube_equities",
-               "cubeless_equity", "cubeless_plies", "win_probs", "analyzed_at")
+               "cube_optimal_equity", "cubeless_equity", "cubeless_plies", "win_probs", "analyzed_at")
     analysis = {k: data[k] for k in allowed if k in data}
 
     meta_path = _job_dir(job_id) / "meta.json"
@@ -636,7 +847,7 @@ def job_delete(job_id):
         log.warning("Failed to delete job %s on disk: %s", job_id[:8], exc)
         return jsonify(error="Could not delete this item"), 500
 
-    log.info("Job %s: deleted", job_id[:8])
+    log.debug("Job %s: deleted", job_id[:8])
     return jsonify(ok=True)
 
 
@@ -688,6 +899,7 @@ def _match_to_form(match: dict, on_roll_is_white: bool) -> dict:
         "match_length": match.get("match_length", 0),
         "dice":         match.get("dice", "00"),
         "is_crawford":  match.get("is_crawford", False),
+        "is_jacoby":    match.get("is_jacoby", False),
     }
 
 
@@ -731,7 +943,7 @@ def decode_id():
         _jobs[job_id] = meta.copy()
         _evict_jobs_locked()
     _prune_job_dirs()
-    log.info("Imported position from ID, job %s", job_id[:8])
+    log.debug("Imported position from ID, job %s", job_id[:8])
     return jsonify(job_id=job_id)
 
 
@@ -782,6 +994,7 @@ def generate_ids():
             "p1_score": max(0, p1_score),
             "p2_score": max(0, p2_score),
             "is_crawford": bool(form.get("is_crawford", False)),
+            "is_jacoby":   bool(form.get("is_jacoby", False)),
             "match_length": max(0, _safe_int(form.get("match_length"), 0)),
         }
 
@@ -791,13 +1004,14 @@ def generate_ids():
         log.warning("generate-ids bad input: %s", exc)
         return jsonify(error="Could not build IDs from the given position"), 400
 
-    log.info("Generated XGID: %s", xgid)
     response = {"xgid": xgid, "gnubg_id": gnubg_id}
 
     analysis_cfg = app_cfg.get("analysis", {})
     if data.get("analysis_enabled"):
         plies = _safe_int(data.get("analysis_plies"), analysis_cfg.get("plies", 4))
         plies = min(max(plies, 0), 4)
+        form_data = data.get("form") or {}
+        is_jacoby = bool(form_data.get("is_jacoby", True))
         engine, err = _get_gnubg(analysis_cfg)
         if err:
             response["gnubg_error"] = "Move analysis is temporarily unavailable."
@@ -806,9 +1020,8 @@ def generate_ids():
                 response["gnubg_error"] = "Analyzer is busy — please try again."
             else:
                 try:
-                    log.info("Running gnubg analysis (plies=%d)", plies)
-                    analysis = engine.analyze(gnubg_id, plies=plies)
-                    log.info("gnubg returned %d moves", len(analysis.moves))
+                    log.debug("Running gnubg analysis (plies=%d, jacoby=%s)", plies, is_jacoby)
+                    analysis = engine.analyze(gnubg_id, plies=plies, is_jacoby=is_jacoby)
                     response["moves"] = [
                         {"rank": m.rank, "notation": m.notation,
                          "equity": m.equity, "probabilities": m.probabilities}
@@ -819,10 +1032,13 @@ def generate_ids():
                         {"rank": e.rank, "action": e.action, "equity": e.equity}
                         for e in analysis.cube_equities
                     ]
+                    if analysis.cube_optimal_equity is not None:
+                        response["cube_optimal_equity"] = analysis.cube_optimal_equity
+                    if analysis.win_probs:
+                        response["win_probs"] = analysis.win_probs
+                        response["cubeless_plies"] = analysis.cubeless_plies
                     if analysis.cubeless_equity is not None:
                         response["cubeless_equity"] = analysis.cubeless_equity
-                        response["cubeless_plies"] = analysis.cubeless_plies
-                        response["win_probs"] = analysis.win_probs
                 except Exception as exc:
                     log.error("gnubg error: %s", exc)
                     response["gnubg_error"] = "Move analysis failed for this position."
@@ -832,10 +1048,14 @@ def generate_ids():
     return jsonify(response)
 
 
+FOLDER_VIEW_CAP = 200   # generous per-folder cap so big folders stay reachable
+RECENT_CAP      = 25
+
+
 @app.route("/saved")
 @app.route("/history")
 def history():
-    jobs = []
+    all_jobs = []
     try:
         entries = list(DATA_DIR.iterdir())
     except OSError:
@@ -849,15 +1069,44 @@ def history():
         except (json.JSONDecodeError, OSError):
             continue
         if meta.get("status") == "done":
-            jobs.append(meta)
+            all_jobs.append(meta)
     # Newest first. created_at is an ISO-8601 UTC string, so it sorts chronologically.
-    jobs.sort(key=lambda m: m.get("created_at") or "", reverse=True)
-    jobs = jobs[:50]
+    all_jobs.sort(key=lambda m: m.get("created_at") or "", reverse=True)
+
     analysis_cfg = app_cfg.get("analysis", {})
-    return render_template("saved.html", jobs=jobs,
+    common = dict(
         analysis_enabled=analysis_cfg.get("enabled", False),
         analysis_plies=int(analysis_cfg.get("plies", 4)),
     )
+
+    # Folder view: ?tags=a,b — filter (OR, case-insensitive) across ALL positions
+    # before any cap, so a tagged position outside the newest screenful is still
+    # reachable. The special "__untagged__" key collects positions with no tags.
+    raw_tags = request.args.get("tags", "").strip()
+    if raw_tags:
+        wanted = [t.strip().lower() for t in raw_tags.split(",") if t.strip()]
+        want_untagged = UNTAGGED_KEY in wanted
+        want_set = {t for t in wanted if t != UNTAGGED_KEY}
+
+        def matches(meta):
+            tags = meta.get("tags") or []
+            if not isinstance(tags, list):
+                tags = []
+            if want_untagged and not tags:
+                return True
+            return any(str(t).lower() in want_set for t in tags)
+
+        jobs = [m for m in all_jobs if matches(m)][:FOLDER_VIEW_CAP]
+        active = "Untagged" if (want_untagged and not want_set) else raw_tags
+        return render_template("saved.html", jobs=jobs, active_tags=active,
+            all_tags=_all_tags(), **common)
+
+    # Home view: 25 newest + the folder index.
+    folders, untagged = _folder_index()
+    recent = all_jobs[:RECENT_CAP]
+    return render_template("saved.html", recent=recent, folders=folders,
+        untagged=untagged, untagged_key=UNTAGGED_KEY, all_tags=_all_tags(),
+        **common)
 
 
 # ── Error handlers (never leak stack traces) ────────────────────────────────────

@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #e8e8e8; max-width: 680px; margin: 0 auto; padding: 1rem; }
+  body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #e8e8e8; max-width: 1120px; margin: 0 auto; padding: 1rem; }
   h1 { font-size: 1.8rem; margin: 1rem 0 .25rem; }
   h2 { font-size: 1.1rem; margin: 1.25rem 0 .5rem; color: #aaa; }
   .caption { font-size: .85rem; color: #888; margin-bottom: 1rem; }
@@ -63,12 +63,37 @@
   .move-row[data-notation] { cursor: pointer; border-radius: 4px; }
   .move-row[data-notation]:hover { background: rgba(255,255,255,0.04); }
   .move-row.move-selected { outline: 1px solid #ffc830; border-radius: 4px; background: rgba(255,200,48,0.06); }
+  /* ── Two-column layout ── */
+  .page-cols { display: grid; grid-template-columns: minmax(0,600px) minmax(0,440px); gap: 0 2rem; align-items: start; }
+  .col-analysis { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; padding-bottom: 1rem; }
+  @media (max-width: 800px) {
+    .page-cols { grid-template-columns: 1fr; }
+    .col-analysis { position: static; max-height: none; }
+  }
+  /* ── Tag editor ── */
+  .tag-editor { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
+    padding: .35rem .4rem; background: #1a1a1a; border: 1px solid #444;
+    border-radius: 5px; min-height: 2.2rem; }
+  .tag-chips { display: contents; }
+  .tag-chip { display: inline-flex; align-items: center; gap: .3rem;
+    background: #25324a; color: #cfe0ff; border: 1px solid #34507e;
+    border-radius: 999px; padding: .15rem .3rem .15rem .6rem; font-size: .8rem; }
+  .tag-chip .tag-x { background: none; border: none; color: #9fb6e0;
+    cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 .1rem; }
+  .tag-chip .tag-x:hover { color: #fff; }
+  .tag-input { flex: 1; min-width: 7rem; background: none; border: none;
+    color: #e8e8e8; font-size: .85rem; outline: none; padding: .15rem; }
 </style>
 </head>
 <body>
 
 <nav><a href="/saved">← Saved</a></nav>
 <h1>🎲 Snapgammon</h1>
+
+<div class="page-cols">
+
+<!-- Left column: board + editor -->
+<div class="col-main">
 
 <!-- Position (editable) -->
 <div id="section-position" style="display:none">
@@ -130,12 +155,42 @@
     </div>
     <div>
       <label><input type="checkbox" id="is_crawford"> Crawford game</label>
+      <label style="margin-top:.4rem"><input type="checkbox" id="is_jacoby" checked> Jacoby rule</label>
       {% if not analysis_enabled %}
       <label style="margin-top:.75rem">Dice</label>
       <input type="text" id="dice_input" maxlength="2" placeholder="e.g. 31" oninput="onFormChange()">
       {% endif %}
     </div>
   </div>
+</div>
+
+</div><!-- .col-main -->
+
+<!-- Right column: save + IDs + analysis (sticky) -->
+<div class="col-analysis">
+
+<!-- Save / name -->
+<div id="section-save" style="display:none">
+  <div style="display:flex;align-items:flex-end;gap:.5rem">
+    <div style="flex:1">
+      <label>Name</label>
+      <input type="text" id="pos-name" maxlength="80" placeholder="e.g. tricky 6-1 bear-off"
+             value="{{ job.name or '' }}" oninput="markDirty()">
+    </div>
+    <button id="save-btn" onclick="saveCorrections()"
+            style="width:auto;padding:.5rem 1rem;margin:0">💾 Save</button>
+  </div>
+  <div style="margin-top:.5rem">
+    <label>Folders / tags</label>
+    <div id="pos-tags"></div>
+  </div>
+  <div style="margin-top:.5rem">
+    <label>Notes</label>
+    <textarea id="pos-notes" maxlength="1000" rows="2"
+              placeholder="Optional notes about this position…" oninput="markDirty()"
+              style="width:100%;padding:.5rem .7rem;background:#1a1a1a;border:1px solid #444;border-radius:5px;color:#e8e8e8;font-size:.85rem;resize:vertical;font-family:inherit">{{ job.notes or '' }}</textarea>
+  </div>
+  <div id="save-status" style="font-size:.85rem;margin-top:.3rem"></div>
 </div>
 
 <!-- IDs -->
@@ -146,7 +201,6 @@
     <code id="xgid-out"></code>
     <button class="copy-btn" onclick="copyText('xgid-out', this)">Copy</button>
   </div>
-  <p class="caption">Ctrl+V in XG, or File → Import → Position from Clipboard.</p>
   <h2>GNU Backgammon</h2>
   <div class="id-row">
     <code id="gnubg-out"></code>
@@ -154,29 +208,8 @@
   </div>
 </div>
 
-<!-- Save / name -->
-<div id="section-save" style="display:none">
-  <hr class="divider">
-  <div style="display:flex;align-items:flex-end;gap:.5rem">
-    <div style="flex:1">
-      <label>Name</label>
-      <input type="text" id="pos-name" maxlength="80" placeholder="e.g. tricky 6-1 bear-off"
-             value="{{ job.name or '' }}">
-    </div>
-    <button onclick="saveCorrections()"
-            style="width:auto;padding:.5rem 1rem;margin:0">💾 Save</button>
-  </div>
-  <div style="margin-top:.5rem">
-    <label>Notes</label>
-    <textarea id="pos-notes" maxlength="1000" rows="2"
-              placeholder="Optional notes about this position…"
-              style="width:100%;padding:.5rem .7rem;background:#1a1a1a;border:1px solid #444;border-radius:5px;color:#e8e8e8;font-size:.85rem;resize:vertical;font-family:inherit">{{ job.notes or '' }}</textarea>
-  </div>
-  <div id="save-status" style="font-size:.85rem;margin-top:.3rem"></div>
-</div>
-
-<!-- gnubg analysis -->
 {% if analysis_enabled %}
+<!-- Analysis -->
 <div id="section-analysis" style="display:none">
   <hr class="divider">
   <div style="display:flex;align-items:flex-end;gap:.75rem;margin-bottom:.75rem">
@@ -188,24 +221,33 @@
     <div>
       <label>Depth</label>
       <select id="ply-select" style="margin-bottom:0">
-        <option value="2">2-ply (fast)</option>
+        <option value="0">0-ply (fastest)</option>
+        <option value="1">1-ply</option>
+        <option value="2">2-ply</option>
         <option value="3">3-ply</option>
-        <option value="4" selected>4-ply (slow)</option>
+        <option value="4" selected>4-ply</option>
       </select>
     </div>
     <button id="gnubg-btn" onclick="runGnubgAnalysis()"
-            style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Analyze Position</button>
+            style="width:auto;padding:.5rem 1.2rem;margin:0">🎲 Analyze</button>
   </div>
   <div id="analysis-content"></div>
 </div>
 {% endif %}
+
+</div><!-- .col-analysis -->
+
+</div><!-- .page-cols -->
 
 <script src="{{ url_for('static', filename='board.js') }}"></script>
 <script>
 const analysisEnabled = {{ analysis_enabled | tojson }};
 const analysisPlies   = {{ analysis_plies }};
 const currentJobId    = {{ job.job_id | tojson }};
+const allTags         = {{ all_tags | tojson }};
+const initialTags     = {{ job.tags | tojson if job.tags else '[]' }};
 let boardResult = {{ job.result | tojson }};
+let tagEditor = null;
 
 // Normalize board
 for (let i = 1; i <= 24; i++) {
@@ -215,6 +257,10 @@ if (!boardResult.bar) boardResult.bar = [0, 0];
 if (!boardResult.off) boardResult.off = [0, 0];
 
 document.addEventListener('DOMContentLoaded', () => {
+  const plySelect = document.getElementById('ply-select');
+  if (plySelect) plySelect.value = String(analysisPlies);
+  const tagsEl = document.getElementById('pos-tags');
+  if (tagsEl) tagEditor = createTagEditor(tagsEl, initialTags, allTags, () => markDirty());
   showResult(boardResult);
   applyForm({{ job.form | tojson if job.form else '{}' }});
   {% if job.analysis %}
@@ -242,6 +288,8 @@ function applyForm(f) {
   if (f.dice != null)         setVal('dice_input', f.dice);
   const cr = document.getElementById('is_crawford');
   if (cr) cr.checked = !!f.is_crawford;
+  const jac = document.getElementById('is_jacoby');
+  if (jac) jac.checked = !!f.is_jacoby;
   renderBoard();
   generateIds();
 }
@@ -266,8 +314,13 @@ async function copyText(elId, btn) {
 
 function moveColor(err) {
   if (err >= 0.08) return '#e05c5c';
-  if (err >= 0.02) return '#4caf50';
+  if (err >= 0.02) return '#ffc830';
   return '';
+}
+function arrowColor(err) {
+  if (err >= 0.08) return '#e05c5c';
+  if (err >= 0.02) return '#ffc830';
+  return '#4dcc80';
 }
 
 function showResult(result) {
@@ -299,8 +352,18 @@ function showResult(result) {
   document.getElementById('section-form').style.display = '';
   document.querySelectorAll(
     'input[name=whos_turn], input[name=cube_value], ' +
-    'input[name=cube_owner], #my_score, #opp_score, #match_length, #is_crawford'
+    'input[name=cube_owner], #my_score, #opp_score, #match_length, #is_crawford, #is_jacoby'
   ).forEach(el => el.addEventListener('change', onFormChange));
+  // When cube value > 1 is chosen, center is no longer valid — move owner off it.
+  document.querySelectorAll('input[name=cube_value]').forEach(el => el.addEventListener('change', () => {
+    if (parseInt(el.value) > 1) {
+      const owner = document.querySelector('input[name=cube_owner]:checked');
+      if (owner && owner.value === 'center') {
+        const me = document.querySelector('input[name=cube_owner][value="me"]');
+        if (me) me.checked = true;
+      }
+    }
+  }));
   generateIds();
 }
 
@@ -380,6 +443,7 @@ function onPositionEdit(e) {
   updatePipCounts();
   _clearMoveSelection();
   generateIds();
+  markDirty();
 }
 
 function calcPips(result) {
@@ -440,19 +504,25 @@ function updatePipCounts() {
 function parseNotation(s) {
   const moves = [];
   for (const part of (s || '').trim().split(/\s+/)) {
-    const clean = part.replace(/\*/g, '');
-    const mMult = clean.match(/^(.+)\((\d+)\)$/);
-    const seg = mMult ? mMult[1] : clean;
+    const mMult = part.match(/^(.+)\((\d+)\)$/);
+    const seg  = mMult ? mMult[1] : part;
     const mult = mMult ? parseInt(mMult[2]) : 1;
-    const slash = seg.indexOf('/');
-    if (slash < 0) continue;
-    const fromS = seg.slice(0, slash).toLowerCase();
-    const toS   = seg.slice(slash + 1).toLowerCase();
-    const from  = fromS === 'bar' ? 'bar' : parseInt(fromS);
-    const to    = toS   === 'off' ? 'off' : parseInt(toS);
-    if (from !== 'bar' && isNaN(from)) continue;
-    if (to   !== 'off' && isNaN(to))   continue;
-    for (let i = 0; i < mult; i++) moves.push({from, to, hit: part.includes('*')});
+    // A compound move like "16/15*/9" is one checker hopping through
+    // several waypoints in a single token — split on EVERY '/', not just
+    // the first, so each hop becomes its own arrow.
+    const waypoints = seg.split('/').map(w => {
+      const hit = w.includes('*');
+      const clean = w.replace(/\*/g, '').toLowerCase();
+      const val = clean === 'bar' ? 'bar' : clean === 'off' ? 'off' : parseInt(clean);
+      return {val, hit};
+    });
+    if (waypoints.length < 2) continue;
+    if (waypoints.some(w => w.val !== 'bar' && w.val !== 'off' && isNaN(w.val))) continue;
+    for (let i = 0; i < mult; i++) {
+      for (let j = 0; j < waypoints.length - 1; j++) {
+        moves.push({from: waypoints[j].val, to: waypoints[j + 1].val, hit: waypoints[j + 1].hit});
+      }
+    }
   }
   return moves;
 }
@@ -480,7 +550,7 @@ function applyMovesToBoard(orig, moves) {
 
 let _selectedMoveRow = null;
 
-function _renderBoardOnly(result, arrows) {
+function _renderBoardOnly(result, arrows, arrowCol) {
   const el = document.getElementById('board-display');
   if (!el || !result) return;
   const wt  = document.querySelector('input[name=whos_turn]:checked')?.value || 'me';
@@ -494,7 +564,7 @@ function _renderBoardOnly(result, arrows) {
     myScore:    parseInt(document.getElementById('my_score')?.value)    || 0,
     oppScore:   parseInt(document.getElementById('opp_score')?.value)   || 0,
     matchLength:parseInt(document.getElementById('match_length')?.value)|| 0,
-    arrows,
+    arrows, arrowColor: arrowCol,
   });
 }
 
@@ -511,9 +581,8 @@ function onMoveClick(row) {
   _selectedMoveRow = row;
   row.classList.add('move-selected');
   const moves = parseNotation(notation);
-  const after = applyMovesToBoard(boardResult, moves);
-  const arrows = moves.filter(m => m.to !== 'off').map(({from, to}) => ({from, to}));
-  _renderBoardOnly(after, arrows);
+  const arrows = moves.map(({from, to}) => ({from, to}));
+  _renderBoardOnly(boardResult, arrows, row.dataset.arrowColor);
 }
 
 function _clearMoveSelection() {
@@ -561,12 +630,12 @@ function formatProbs(probStr) {
   return `P: ${pct(p[0])} G ${pct(p[1])} BG ${pct(p[2])}  O: ${pct(o[0])} G ${pct(o[1])} BG ${pct(o[2])}`;
 }
 
-function moveRowHtml(medal, notation, diff, eq, color, probs) {
+function moveRowHtml(medal, notation, diff, eq, color, probs, ac) {
   const probLine = formatProbs(probs || '');
   const probHtml = probLine
     ? `<div style="width:100%;padding-left:2.1rem;font-size:.78rem;color:#777;font-family:monospace;margin-top:.1rem">${probLine}</div>`
     : '';
-  return `<div class="move-row" data-notation="${notation}" style="flex-wrap:wrap;${color ? 'color:'+color : ''}">` +
+  return `<div class="move-row" data-notation="${notation}" data-arrow-color="${ac || '#4dcc80'}" style="flex-wrap:wrap;${color ? 'color:'+color : ''}">` +
     `<span class="move-rank">${medal}</span> ` +
     `<span class="move-notation">${notation}</span> ` +
     `<span class="move-diff" style="${color ? 'color:'+color : ''}">${diff}</span> ` +
@@ -584,8 +653,27 @@ function onCubeOwnerChange(el) {
 }
 
 function onFormChange() {
-  if (boardResult) { _clearMoveSelection(); generateIds(); }
+  if (boardResult) { _clearMoveSelection(); generateIds(); markDirty(); }
 }
+
+// ── Unsaved-changes tracking ──────────────────────────────────────────────
+let _dirty = false;
+function markDirty() {
+  if (_dirty) return;
+  _dirty = true;
+  const btn = document.getElementById('save-btn');
+  if (btn) { btn.textContent = '💾 Save changes'; btn.style.background = '#c8920f'; }
+  const status = document.getElementById('save-status');
+  if (status) { status.textContent = '● Unsaved changes'; status.style.color = '#ffc830'; }
+}
+function clearDirty() {
+  _dirty = false;
+  const btn = document.getElementById('save-btn');
+  if (btn) { btn.textContent = '💾 Save'; btn.style.background = ''; }
+}
+window.addEventListener('beforeunload', e => {
+  if (_dirty) { e.preventDefault(); e.returnValue = ''; }
+});
 
 function formPayload(includeAnalysis = false) {
   const diceEl = document.getElementById('dice_input');
@@ -603,18 +691,22 @@ function formPayload(includeAnalysis = false) {
       match_length: parseInt(document.getElementById('match_length').value)||0,
       dice,
       is_crawford:  document.getElementById('is_crawford').checked,
+      is_jacoby:    document.getElementById('is_jacoby')?.checked || false,
     }
   };
 }
 
+let _genIdsSeq = 0;
 async function generateIds() {
   if (!boardResult) return;
+  const seq = ++_genIdsSeq;
   try {
     const resp = await fetch('/generate-ids', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(formPayload(false)),
     });
     const data = await resp.json();
+    if (seq !== _genIdsSeq) return;  // stale — a newer request already finished
     if (!resp.ok) return;
     document.getElementById('xgid-out').textContent = data.xgid;
     document.getElementById('gnubg-out').textContent = data.gnubg_id;
@@ -625,14 +717,15 @@ async function generateIds() {
 }
 
 async function saveCorrections() {
-  if (!boardResult) return;
+  if (!boardResult) return false;
   const status = document.getElementById('save-status');
   const name     = (document.getElementById('pos-name')?.value || '').trim();
   const notes    = (document.getElementById('pos-notes')?.value || '').trim();
   const xgid     = (document.getElementById('xgid-out')?.textContent || '').trim();
   const gnubg_id = (document.getElementById('gnubg-out')?.textContent || '').trim();
+  const tags     = tagEditor ? tagEditor.getTags() : [];
   const payload  = Object.assign({}, boardResult,
-    {name, notes, form: formPayload(false).form, xgid, gnubg_id});
+    {name, notes, tags, form: formPayload(false).form, xgid, gnubg_id});
   status.textContent = 'Saving…'; status.style.color = '#888';
   try {
     const resp = await fetch(`/job/${currentJobId}/result`, {
@@ -640,33 +733,63 @@ async function saveCorrections() {
       body: JSON.stringify(payload),
     });
     const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) { status.textContent = data.error || 'Save failed'; status.style.color = '#e05c5c'; return; }
+    if (!resp.ok) { status.textContent = data.error || 'Save failed'; status.style.color = '#e05c5c'; return false; }
+    clearDirty();
     status.textContent = '✓ Saved'; status.style.color = '#4dcc80';
+    return true;
   } catch (e) {
     status.textContent = 'Network error: ' + e.message; status.style.color = '#e05c5c';
+    return false;
   }
+}
+
+
+// W/G/BG percentage line from a 6-element [W, Wg, Wbg, L, Lg, Lbg] array.
+function winProbsLine(win_probs) {
+  if (!win_probs || win_probs.length !== 6) return '';
+  const [w, wg, wbg, l, lg, lbg] = win_probs.map(p => (p * 100).toFixed(1));
+  return `<div style="font-size:.85rem;color:#aaa;font-family:monospace;margin-bottom:.5rem">` +
+         `W ${w}%  G ${wg}%  BG ${wbg}%&nbsp;&nbsp;/&nbsp;&nbsp;L ${l}%  G ${lg}%  BG ${lbg}%</div>`;
 }
 
 function cubeHtml(action, equities, data) {
   let h = '';
   if (data && data.cubeless_equity != null) {
     const eq = (data.cubeless_equity >= 0 ? '+' : '') + data.cubeless_equity.toFixed(3);
-    h += `<div style="font-size:.8rem;color:#888;margin-bottom:.2rem">${data.cubeless_plies}-ply cubeless equity: <span style="font-family:monospace;color:#c8e6d4">${eq}</span></div>`;
-    if (data.win_probs && data.win_probs.length === 6) {
-      const [w, wg, wbg, l, lg, lbg] = data.win_probs.map(p => (p * 100).toFixed(1));
-      h += `<div style="font-size:.78rem;color:#888;font-family:monospace;margin-bottom:.5rem">` +
-           `W ${w}%  G ${wg}%  BG ${wbg}%&nbsp;&nbsp;/&nbsp;&nbsp;L ${l}%  G ${lg}%  BG ${lbg}%</div>`;
-    }
+    h += `<div style="font-size:.9rem;color:#aaa;margin-bottom:.2rem">${data.cubeless_plies}-ply cubeless equity: <span style="font-family:monospace;color:#c8e6d4">${eq}</span></div>`;
   }
+  if (data) h += winProbsLine(data.win_probs);
   if (equities && equities.length) {
+    // Colour by equity lost vs. gnubg's optimal equity (cf[0]), which is the
+    // single authoritative best-possible number gnubg computes. Same thresholds
+    // as the move list: yellow ≥ 0.02 (error), red ≥ 0.08 (blunder).
+    const bestEq = (data && data.cube_optimal_equity != null) ? data.cube_optimal_equity : null;
+    // Sort best→worst by distance from optimal: the optimal action lands first,
+    // and an unachievable line (e.g. Double-pass at +1.0 when you can't cash)
+    // sorts to the bottom rather than masquerading as best.
+    let rows = equities;
+    if (bestEq != null) {
+      rows = equities.slice().sort((a, b) =>
+        Math.abs(bestEq - a.equity) - Math.abs(bestEq - b.equity));
+    }
     h += `<div style="font-size:.78rem;color:#888;margin-bottom:.2rem">Cubeful equities</div>`;
-    const best = equities[0].equity;
-    for (const e of equities) {
+    for (const e of rows) {
       const eq = (e.equity >= 0 ? '+' : '') + e.equity.toFixed(3);
-      const err = e.equity - best;
-      const diff = e.rank === 1 ? 'best' : (err >= 0 ? '+' : '') + err.toFixed(3);
-      const color = e.rank === 1 ? '' : moveColor(Math.abs(err));
-      h += moveRowHtml(e.rank + '.', e.action, diff, eq, color, '');
+      let color = '', diff = '';
+      if (bestEq != null) {
+        const err = bestEq - e.equity;       // >0 = below optimal (a real loss)
+        color = moveColor(err);
+        // Like checker plays: the optimal action shows "best"; the rest show
+        // their signed difference from it (+ marks an unachievable upside, e.g.
+        // the opponent-takes line when they should pass).
+        diff = Math.abs(err) < 0.0005 ? 'best'
+             : (err > 0 ? '−' : '+') + Math.abs(err).toFixed(3);
+      }
+      const cs = color ? `color:${color}` : '';
+      h += `<div class="move-row" style="cursor:default${cs ? ';' + cs : ''}">` +
+        `<span class="move-notation" style="${cs}">${e.action}</span>` +
+        `<span class="move-diff" style="${cs}">${diff}</span>` +
+        `<span class="move-equity" style="${cs}">${eq}</span></div>`;
     }
     h += `<div style="margin-top:.5rem"></div>`;
   }
@@ -674,12 +797,12 @@ function cubeHtml(action, equities, data) {
   return h;
 }
 
-function renderCachedAnalysis(a) {
+function renderCachedAnalysis(a, label) {
   const el = document.getElementById('analysis-content');
   if (!el) return;
-  let meta = '';
-  if (a.dice && a.dice !== '00') meta += `dice ${a.dice}`;
+  let meta = label || '';
   if (a.plies) meta += (meta ? ' · ' : '') + `${a.plies}-ply`;
+  if (a.dice && a.dice !== '00') meta = `dice ${a.dice}` + (meta ? ' · ' + meta : '');
   if (a.analyzed_at) {
     const d = new Date(a.analyzed_at);
     meta += (meta ? ' · ' : '') + d.toLocaleDateString();
@@ -687,15 +810,17 @@ function renderCachedAnalysis(a) {
   let html = meta ? `<div style="font-size:.8rem;color:#888;margin-bottom:.4rem">${meta}</div>` : '';
   if (a.moves && a.moves.length) {
     if (a.cube_action) html += cubeHtml(a.cube_action, a.cube_equities || [], a);
-    const bestEq = a.moves[0].equity;
-    for (const m of a.moves) {
-      const medal = m.rank === 1 ? '🥇' : m.rank + '.';
+    else html += winProbsLine(a.win_probs);
+    const sorted = a.moves.slice().sort((x, y) => y.equity - x.equity);
+    const bestEq = sorted[0].equity;
+    sorted.forEach((m, i) => {
+      const medal = i === 0 ? '🥇' : (i + 1) + '.';
       const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
       const err = bestEq - m.equity;
       const color = moveColor(err);
-      const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-      html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities);
-    }
+      const diff = i === 0 ? 'best' : '-' + err.toFixed(3);
+      html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities, arrowColor(err));
+    });
   } else if (a.cube_action) {
     html += cubeHtml(a.cube_action, a.cube_equities || [], a);
   }
@@ -746,15 +871,17 @@ async function runGnubgAnalysis() {
     } else if (data.moves && data.moves.length) {
       let html = '';
       if (data.cube_action) html += cubeHtml(data.cube_action, data.cube_equities || [], data);
-      const bestEq = data.moves[0].equity;
-      for (const m of data.moves) {
-        const medal = m.rank === 1 ? '🥇' : m.rank + '.';
+      else html += winProbsLine(data.win_probs);
+      const sorted = data.moves.slice().sort((x, y) => y.equity - x.equity);
+      const bestEq = sorted[0].equity;
+      sorted.forEach((m, i) => {
+        const medal = i === 0 ? '🥇' : (i + 1) + '.';
         const eq = (m.equity >= 0 ? '+' : '') + m.equity.toFixed(3);
         const err = bestEq - m.equity;
         const color = moveColor(err);
-        const diff = m.rank === 1 ? 'best' : '-' + err.toFixed(3);
-        html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities);
-      }
+        const diff = i === 0 ? 'best' : '-' + err.toFixed(3);
+        html += moveRowHtml(medal, m.notation, diff, eq, color, m.probabilities, arrowColor(err));
+      });
       content.innerHTML = html;
       persistAnalysis(data);
     } else if (data.cube_action) {
