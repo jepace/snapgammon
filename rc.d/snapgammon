@@ -1,0 +1,95 @@
+#!/bin/sh
+#
+# FreeBSD rc.d script for Snapgammon.
+#
+# Install once:
+#   install -o root -g wheel -m 555 rc.d/snapgammon /usr/local/etc/rc.d/snapgammon
+#
+# Enable + configure via rc.conf (see README.md "FreeBSD / rc.d" section for
+# the full one-time setup, including creating the service user, data dir,
+# config.json, and the newsyslog entry):
+#   sysrc snapgammon_enable="YES"
+#
+# PROVIDE: snapgammon
+# REQUIRE: NETWORKING SERVERS
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name="snapgammon"
+desc="Snapgammon backgammon board analyzer"
+rcvar="snapgammon_enable"
+
+load_rc_config "$name"
+
+: ${snapgammon_enable:="NO"}
+# NOTE: deliberately NOT named snapgammon_user/snapgammon_group — those are
+# rc.subr's magic ${name}_user/${name}_group variables, which make it
+# auto-wrap $command in `su -m` on top of the -u drop daemon(8) already does
+# below. Two privilege drops stacked on each other fail in confusing ways
+# (setusercontext/initgroups needs root, which the outer su already gave up).
+# Pick ONE mechanism — this script uses daemon(8)'s, so these must NOT match
+# that reserved name.
+: ${snapgammon_runas_user:="snapgammon"}
+: ${snapgammon_runas_group:="snapgammon"}
+: ${snapgammon_dir:="/var/www/snapgammon"}
+: ${snapgammon_data:="${snapgammon_dir}/data"}
+: ${snapgammon_python:="/usr/local/bin/python3.11"}
+: ${snapgammon_port:="8080"}
+: ${snapgammon_threads:="8"}
+: ${snapgammon_envfile:="/usr/local/etc/snapgammon/env"}
+: ${snapgammon_logfile:="/var/log/snapgammon.log"}
+
+pidfile="/var/run/${name}/${name}.pid"
+procname="${snapgammon_python}"
+
+command="/usr/sbin/daemon"
+command_args="-f -p ${pidfile} -o ${snapgammon_logfile} -u ${snapgammon_runas_user} ${snapgammon_python} ${snapgammon_dir}/src/app.py"
+
+start_precmd="snapgammon_precmd"
+stop_postcmd="snapgammon_stop_postcmd"
+
+snapgammon_precmd()
+{
+	install -d -o "${snapgammon_runas_user}" -g "${snapgammon_runas_group}" -m 750 "$(dirname "${pidfile}")"
+	install -d -o "${snapgammon_runas_user}" -g "${snapgammon_runas_group}" -m 750 "${snapgammon_data}"
+
+	# Secrets (FLASK_SECRET, API keys if you choose to inject them this way)
+	# live outside the rc.conf/process-list; source them here so they end up
+	# in the child's environment rather than on its command line.
+	if [ -f "${snapgammon_envfile}" ]; then
+		. "${snapgammon_envfile}"
+	fi
+
+	export SNAPGAMMON_DATA="${snapgammon_data}"
+	export PORT="${snapgammon_port}"
+	export THREADS="${snapgammon_threads}"
+}
+
+# rc.subr's own stop doesn't reliably wait long enough for a busy
+# python/waitress process to fully exit before handing control back —
+# `restart` would then have `start` see the old pid still technically alive
+# and refuse to run, requiring a manual `sleep` between stop and start.
+# Block here until the pidfile's process is actually gone (up to 15s),
+# escalating to SIGKILL if it won't die, so stop/restart are safe to run
+# back-to-back without a manual wait.
+snapgammon_stop_postcmd()
+{
+	_sg_n=0
+	while [ ${_sg_n} -lt 15 ]; do
+		[ -f "${pidfile}" ] || return 0
+		_sg_pid=$(cat "${pidfile}" 2>/dev/null)
+		if [ -z "${_sg_pid}" ] || ! kill -0 "${_sg_pid}" 2>/dev/null; then
+			return 0
+		fi
+		sleep 1
+		_sg_n=$((_sg_n + 1))
+	done
+	if [ -n "${_sg_pid}" ] && kill -0 "${_sg_pid}" 2>/dev/null; then
+		warn "snapgammon didn't exit within 15s of SIGTERM; sending SIGKILL"
+		kill -9 "${_sg_pid}" 2>/dev/null
+	fi
+	rm -f "${pidfile}"
+}
+
+run_rc_command "$1"

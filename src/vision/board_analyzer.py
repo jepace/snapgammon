@@ -271,8 +271,6 @@ def analyze_board_with_recheck(
 
     if errors:
         log.warning("Still invalid after %d recheck(s): %s", max_rechecks, errors)
-    else:
-        log.info("Board validated clean")
 
     result = normalize_off(result)
     return result, errors

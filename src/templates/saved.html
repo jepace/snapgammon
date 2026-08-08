@@ -9,6 +9,7 @@
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #e8e8e8; max-width: 680px; margin: 0 auto; padding: 1rem; }
   h1 { font-size: 1.5rem; margin: 1rem 0 .75rem; }
+  h2 { font-size: 1rem; color: #aaa; margin: 1.25rem 0 .5rem; font-weight: 600; }
   nav { display: flex; justify-content: flex-start; margin-bottom: .5rem; }
   nav a { font-size: .85rem; color: #6a9fff; text-decoration: none; }
   .job { display: flex; gap: .75rem; align-items: flex-start; border: 1px solid #2a2a2a; border-radius: 8px; padding: .75rem; margin-bottom: .75rem; }
@@ -32,27 +33,41 @@
   .sort-btn.active { border-color: #6a9fff; color: #6a9fff; }
   button { padding: .5rem .9rem; background: #1a6ef5; border: none; border-radius: 6px; color: #fff; font-size: .85rem; cursor: pointer; }
   button.sec { background: #1e1e1e; border: 1px solid #444; }
+  /* ── Folders ── */
+  .folder-list { display: flex; flex-direction: column; gap: .35rem; }
+  .folder-row { display: flex; align-items: center; justify-content: space-between;
+    gap: .5rem; padding: .55rem .75rem; border: 1px solid #2a2a2a; border-radius: 8px;
+    color: #e8e8e8; text-decoration: none; font-size: .92rem; }
+  .folder-row:hover { background: #181818; border-color: #3a3a3a; }
+  .folder-row .count { color: #777; font-size: .82rem; }
+  /* ── Tags / chips ── */
+  .job-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin: .15rem 0 .4rem; }
+  .tag-link { display: inline-block; background: #25324a; color: #cfe0ff;
+    border: 1px solid #34507e; border-radius: 999px; padding: .1rem .55rem;
+    font-size: .75rem; text-decoration: none; }
+  .tag-link:hover { background: #2d3d5c; }
+  .tag-editor { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
+    padding: .35rem .4rem; margin-top: .35rem; background: #1a1a1a;
+    border: 1px solid #444; border-radius: 5px; min-height: 2.2rem; }
+  .tag-chips { display: contents; }
+  .tag-chip { display: inline-flex; align-items: center; gap: .3rem;
+    background: #25324a; color: #cfe0ff; border: 1px solid #34507e;
+    border-radius: 999px; padding: .15rem .3rem .15rem .6rem; font-size: .8rem; }
+  .tag-chip .tag-x { background: none; border: none; color: #9fb6e0;
+    cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 .1rem; }
+  .tag-chip .tag-x:hover { color: #fff; }
+  .tag-input { flex: 1; min-width: 7rem; background: none; border: none;
+    color: #e8e8e8; font-size: .85rem; outline: none; padding: .15rem; }
 </style>
 </head>
 <body>
 
-<nav><a href="/">← New</a></nav>
-<h1>📋 Saved</h1>
-
-{% if jobs %}
-<div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;font-size:.85rem;color:#888">
-  <span>Sort:</span>
-  <button class="sec sort-btn active" id="sort-newest" onclick="sortJobs('newest')" style="padding:.25rem .7rem;font-size:.8rem">Newest</button>
-  <button class="sec sort-btn" id="sort-name" onclick="sortJobs('name')" style="padding:.25rem .7rem;font-size:.8rem">Name A–Z</button>
-</div>
-{% endif %}
-
-<div id="job-list">
-{% for job in jobs %}
+{% macro job_card(job) %}
 <div class="job" id="job-{{ job.job_id }}"
      data-created="{{ job.created_at or '' }}"
      data-modified="{{ job.corrected_at or job.created_at or '' }}"
      data-name="{{ (job.name or '') | lower }}"
+     data-tags="{{ (job.tags or []) | join(' ') | lower }}"
      {% if job.result %}data-thumb="{{ job.result | tojson | forceescape }}"{% endif %}
      {% if job.form %}data-thumbform="{{ job.form | tojson | forceescape }}"{% endif %}>
   {% if job.result %}
@@ -63,26 +78,90 @@
     {% if job.name %}<div class="job-name">{{ job.name }}</div>{% endif %}
     <div class="job-date" data-ts="{{ job.corrected_at or job.created_at or '' }}"></div>
     {% if job.notes %}<div class="job-notes">{{ job.notes }}</div>{% endif %}
+    <div class="job-tags" id="tags-{{ job.job_id }}">
+      {% for tag in job.tags or [] %}
+      <a class="tag-link" href="/saved?tags={{ tag | urlencode }}">📁 {{ tag }}</a>
+      {% endfor %}
+    </div>
     <div class="job-actions">
       <a class="btn" href="/edit/{{ job.job_id }}">Open</a>
       {% if job.result %}
       <button class="sec" onclick="copyJob('{{ job.job_id }}')">Copy</button>
       {% endif %}
+      <button class="sec" onclick="toggleTagEditor('{{ job.job_id }}')">🏷 Tags</button>
       {% if job.provider != 'manual' %}
       <button class="sec" onclick="rerun('{{ job.job_id }}')">Re-run AI</button>
       {% endif %}
       <button class="sec" onclick="deleteJob('{{ job.job_id }}')"
               style="color:#e05c5c">Delete</button>
     </div>
+    <div id="tagedit-{{ job.job_id }}" style="display:none"></div>
     <div id="rerun-status-{{ job.job_id }}"></div>
   </div>
 </div>
-{% endfor %}
-</div><!-- #job-list -->
+{% endmacro %}
+
+<nav><a href="/">← New</a></nav>
+
+{% if jobs is defined %}
+{# ── Folder view ── #}
+<h1>📁 {{ active_tags }}</h1>
+<nav style="margin-bottom:.75rem"><a href="/saved">← All folders</a></nav>
+
+{% if jobs %}
+<div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;font-size:.85rem;color:#888">
+  <span>Sort:</span>
+  <button class="sec sort-btn active" id="sort-newest" onclick="sortJobs('newest')" style="padding:.25rem .7rem;font-size:.8rem">Newest</button>
+  <button class="sec sort-btn" id="sort-name" onclick="sortJobs('name')" style="padding:.25rem .7rem;font-size:.8rem">Name A–Z</button>
+</div>
+<div id="job-list">
+{% for job in jobs %}{{ job_card(job) }}{% endfor %}
+</div>
+{% else %}
+<div class="empty">No positions in this folder.</div>
+{% endif %}
+
+{% else %}
+{# ── Home view: folders + recent ── #}
+<h1>📋 Saved</h1>
+
+{% if folders or untagged %}
+<h2>Folders</h2>
+<div class="folder-list">
+  {% for tag, count in folders %}
+  <a class="folder-row" href="/saved?tags={{ tag | urlencode }}">
+    <span>📁 {{ tag }}</span><span class="count">{{ count }}</span>
+  </a>
+  {% endfor %}
+  {% if untagged %}
+  <a class="folder-row" href="/saved?tags={{ untagged_key }}">
+    <span>📁 Untagged</span><span class="count">{{ untagged }}</span>
+  </a>
+  {% endif %}
+</div>
+{% endif %}
+
+<h2>Recent</h2>
+{% if recent %}
+<div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;font-size:.85rem;color:#888">
+  <span>Sort:</span>
+  <button class="sec sort-btn active" id="sort-newest" onclick="sortJobs('newest')" style="padding:.25rem .7rem;font-size:.8rem">Newest</button>
+  <button class="sec sort-btn" id="sort-name" onclick="sortJobs('name')" style="padding:.25rem .7rem;font-size:.8rem">Name A–Z</button>
+</div>
+<div id="job-list">
+{% for job in recent %}{{ job_card(job) }}{% endfor %}
+</div>
+{% else %}
+<div class="empty">No saved positions yet.</div>
+{% endif %}
+
+{% endif %}
 
 <script src="{{ url_for('static', filename='board.js') }}"></script>
 <script>
-// Render thumbnail boards on load
+const allTags = {{ all_tags | tojson }};
+const _tagEditors = {};
+
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.job-date[data-ts]').forEach(el => {
     const ts = el.dataset.ts;
@@ -111,9 +190,58 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   try {
     const saved = localStorage.getItem('snapgammon-sort');
-    if (saved) sortJobs(saved, false);
+    if (saved) {
+      let state;
+      try { state = JSON.parse(saved); } catch(e) { state = {by: saved, dir: 1}; }
+      if (state && state.by) sortJobs(state.by, {fromStorage: state});
+    }
   } catch(e) {}
 });
+
+// Tags from a card's current chip links.
+function cardTags(jobId) {
+  const wrap = document.getElementById('tags-' + jobId);
+  if (!wrap) return [];
+  return Array.from(wrap.querySelectorAll('.tag-link'))
+    .map(a => a.textContent.replace(/^📁\s*/, '').trim()).filter(Boolean);
+}
+
+function renderCardTags(jobId, tags) {
+  const wrap = document.getElementById('tags-' + jobId);
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  tags.forEach(t => {
+    const a = document.createElement('a');
+    a.className = 'tag-link';
+    a.href = '/saved?tags=' + encodeURIComponent(t);
+    a.textContent = '📁 ' + t;
+    wrap.appendChild(a);
+  });
+  const card = document.getElementById('job-' + jobId);
+  if (card) card.dataset.tags = tags.join(' ').toLowerCase();
+}
+
+function toggleTagEditor(jobId) {
+  const box = document.getElementById('tagedit-' + jobId);
+  if (!box) return;
+  if (box.style.display !== 'none') { box.style.display = 'none'; return; }
+  box.style.display = '';
+  if (!_tagEditors[jobId]) {
+    _tagEditors[jobId] = createTagEditor(box, cardTags(jobId), allTags, tags => {
+      saveTags(jobId, tags);
+      renderCardTags(jobId, tags);
+    });
+  }
+}
+
+async function saveTags(jobId, tags) {
+  try {
+    await fetch(`/job/${jobId}/tags`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({tags}),
+    });
+  } catch (e) { /* best effort; chips already updated locally */ }
+}
 
 async function deleteJob(jobId) {
   if (!confirm('Delete this saved position? This cannot be undone.')) return;
@@ -144,10 +272,11 @@ async function copyJob(jobId) {
     if (!nr.ok) { alert(nd.error || 'Could not create copy'); return; }
     const newId = nd.job_id;
 
-    // Save position + form + name + notes
+    // Save position + form + name + notes + tags
     const payload = Object.assign({}, meta.result, {
       name: meta.name ? meta.name + ' (copy)' : '',
       notes: meta.notes || '',
+      tags: meta.tags || [],
       form: meta.form || {},
     });
     const sr = await fetch(`/job/${newId}/result`, {
@@ -189,25 +318,55 @@ async function rerun(jobId) {
   }
 }
 
-function sortJobs(by, save = true) {
+let _sortBy = null;
+let _sortDir = 1;
+
+const _SORT_LABELS = {
+  newest: {1: 'Newest', '-1': 'Oldest'},
+  name:   {1: 'Name A–Z', '-1': 'Name Z–A'},
+};
+
+function sortJobs(by, opts) {
+  opts = opts || {};
+  if (opts.fromStorage) {
+    _sortBy = opts.fromStorage.by;
+    _sortDir = opts.fromStorage.dir === -1 ? -1 : 1;
+  } else if (by === _sortBy) {
+    _sortDir *= -1;             // same button clicked again — reverse
+  } else {
+    _sortBy = by;
+    _sortDir = 1;                // switched columns — start at the default direction
+  }
+
   const list = document.getElementById('job-list');
   if (!list) return;
   const cards = Array.from(list.querySelectorAll('.job'));
   cards.sort((a, b) => {
-    if (by === 'name') {
+    let cmp;
+    if (_sortBy === 'name') {
       const na = a.dataset.name || '￿';
       const nb = b.dataset.name || '￿';
-      return na === nb ? 0 : na < nb ? -1 : 1;
+      cmp = na === nb ? 0 : na < nb ? -1 : 1;
+    } else {
+      const da = a.dataset.modified || '';
+      const db = b.dataset.modified || '';
+      cmp = da === db ? 0 : da > db ? -1 : 1;
     }
-    const da = a.dataset.modified || '';
-    const db = b.dataset.modified || '';
-    return da === db ? 0 : da > db ? -1 : 1;
+    return cmp * _sortDir;
   });
   cards.forEach(c => list.appendChild(c));
+
   document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
-  const active = document.getElementById('sort-' + by);
-  if (active) active.classList.add('active');
-  if (save) try { localStorage.setItem('snapgammon-sort', by); } catch(e) {}
+  const active = document.getElementById('sort-' + _sortBy);
+  if (active) {
+    active.classList.add('active');
+    const label = _SORT_LABELS[_sortBy];
+    if (label) active.textContent = label[_sortDir];
+  }
+
+  if (!opts.fromStorage) {
+    try { localStorage.setItem('snapgammon-sort', JSON.stringify({by: _sortBy, dir: _sortDir})); } catch(e) {}
+  }
 }
 
 function pollRerun(origJobId, newJobId) {

@@ -185,26 +185,62 @@ function renderBoardSVG(result, opts) {
   svg += offChecker(off[0] || 0, 1, true);   // P1 (me)  bottom-left
   svg += offChecker(off[1] || 0, 2, false);  // P2 (opp) top-left
 
-  // ── Move arrows (arched paths in center gutter) ───────────────────────────
+  // ── Move arrows: exact checker-centre to exact landing-centre ───────────────
   if (opts.arrows && opts.arrows.length) {
-    const gY = M + PH + CG / 2;
-    const ac = '#ffc830';
-    function ptX(pt) {
-      if (pt === 'bar') return barX;
-      if (pt === 'off') return sx;
-      const n = +pt;
-      const bi = bottomOrder.indexOf(n); if (bi >= 0) return colX(bi) + PW / 2;
-      const ti = topOrder.indexOf(n);   if (ti >= 0) return colX(ti) + PW / 2;
-      return null;
+    const ac = opts.arrowColor || '#4dcc80';
+
+    // Virtual counts so that two arrows to the same point stack correctly.
+    // We track P1 (me) counts only — arrows always show P1 moves.
+    const vPt  = {};   // point number -> P1 count
+    for (const [k, v] of Object.entries(board)) vPt[+k] = v[0] || 0;
+    let vBar = bar[0] || 0;
+
+    // y of checker k (0=outermost) in the top or bottom half
+    function cyOf(isTop, k) {
+      return isTop ? (M + R + 2 + k * STEP) : (H - M - R - 2 - k * STEP);
     }
+
+    // Source: centre of the innermost (topmost) checker on this point, then decrement.
+    function srcXY(pt) {
+      if (pt === 'bar') {
+        // P1 bar, fromTop=false: k=0 is closest to gutter
+        const cy = M + PH + CG + R + 2;
+        vBar = Math.max(0, vBar - 1);
+        return [barX, cy];
+      }
+      const n = +pt;
+      const bi = bottomOrder.indexOf(n);
+      const isTop = bi < 0;
+      const x = isTop ? colX(topOrder.indexOf(n)) + PW / 2 : colX(bi) + PW / 2;
+      const cnt = vPt[n] || 0;
+      const k = Math.max(0, Math.min(cnt, 5) - 1);
+      vPt[n] = Math.max(0, cnt - 1);
+      return [x, cyOf(isTop, k)];
+    }
+
+    // Destination: centre of where the checker lands (current count = next slot), then increment.
+    // 'off' has no stacked slots — it's a single dot showing a count (see offChecker
+    // above) — so every bear-off arrow converges on that same fixed point.
+    function dstXY(pt) {
+      if (pt === 'off') return [sx, H - M - R - 2];
+      const n = +pt;
+      const bi = bottomOrder.indexOf(n);
+      const isTop = bi < 0;
+      const x = isTop ? colX(topOrder.indexOf(n)) + PW / 2 : colX(bi) + PW / 2;
+      const cnt = vPt[n] || 0;
+      const k = Math.min(cnt, 4);
+      vPt[n] = cnt + 1;
+      return [x, cyOf(isTop, k)];
+    }
+
     svg += `<defs><marker id="ah" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">`
          + `<polygon points="0 0,8 3,0 6" fill="${ac}"/></marker></defs>`;
+
     for (const {from, to} of opts.arrows) {
-      const fx = ptX(from), tx = ptX(to);
-      if (fx == null || tx == null) continue;
-      const cpY = gY - Math.min(Math.abs(fx - tx) * 0.4, CG * 0.42);
-      svg += `<path d="M${fx},${gY} Q${(fx + tx) / 2},${cpY} ${tx},${gY}" `
-           + `stroke="${ac}" stroke-width="2.5" fill="none" opacity="0.9" marker-end="url(#ah)"/>`;
+      const [fx, fy] = srcXY(from);
+      const [tx, ty] = dstXY(to);
+      svg += `<line x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" `
+           + `stroke="${ac}" stroke-width="2.5" opacity="0.9" marker-end="url(#ah)"/>`;
     }
   }
 
@@ -233,4 +269,115 @@ function renderBoardSVG(result, opts) {
     + `</div>`;
 
   return svg + legend;
+}
+
+
+// ── Tag editor (shared by the position editor and the saved list) ──────────────
+//
+//   createTagEditor(container, initialTags, suggestions, onChange) -> { getTags }
+//
+// Renders removable tag chips plus a text input backed by a <datalist> of
+// `suggestions`. Enter or comma commits a tag; clicking a chip's × removes it.
+// `onChange(tagsArray)` fires on every add/remove. Chip labels use textContent,
+// so tag text can never inject HTML.
+const TAG_MAX_LEN  = 30;
+const TAG_MAX_COUNT = 12;
+
+function createTagEditor(container, initialTags, suggestions, onChange) {
+  const tags = [];
+  const seen = new Set();
+  suggestions = Array.isArray(suggestions) ? suggestions : [];
+  onChange = onChange || function () {};
+
+  container.classList.add('tag-editor');
+  container.innerHTML = '';
+
+  const chipWrap = document.createElement('span');
+  chipWrap.className = 'tag-chips';
+  container.appendChild(chipWrap);
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'tag-input';
+  input.placeholder = 'add tag…';
+  input.setAttribute('autocomplete', 'off');
+  container.appendChild(input);
+
+  // Shared datalist for autocomplete from existing tags.
+  let listId = 'tagsugg-shared';
+  let dl = document.getElementById(listId);
+  if (!dl) {
+    dl = document.createElement('datalist');
+    dl.id = listId;
+    document.body.appendChild(dl);
+  }
+  dl.innerHTML = '';
+  suggestions.forEach(s => {
+    const o = document.createElement('option');
+    o.value = s;
+    dl.appendChild(o);
+  });
+  input.setAttribute('list', listId);
+
+  function renderChips() {
+    chipWrap.innerHTML = '';
+    tags.forEach((t, i) => {
+      const chip = document.createElement('span');
+      chip.className = 'tag-chip';
+      const label = document.createElement('span');
+      label.textContent = t;
+      chip.appendChild(label);
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'tag-x';
+      x.textContent = '×';
+      x.title = 'Remove tag';
+      x.addEventListener('click', () => { removeAt(i); });
+      chip.appendChild(x);
+      chipWrap.appendChild(chip);
+    });
+  }
+
+  function addTag(raw) {
+    const t = String(raw || '').trim().slice(0, TAG_MAX_LEN).trim();
+    if (!t) return;
+    const key = t.toLowerCase();
+    if (seen.has(key) || tags.length >= TAG_MAX_COUNT) return;
+    seen.add(key);
+    tags.push(t);
+    renderChips();
+    onChange(getTags());
+  }
+
+  function removeAt(i) {
+    const t = tags.splice(i, 1)[0];
+    if (t) seen.delete(t.toLowerCase());
+    renderChips();
+    onChange(getTags());
+  }
+
+  function getTags() { return tags.slice(); }
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      addTag(input.value);
+      input.value = '';
+    } else if (e.key === 'Backspace' && !input.value && tags.length) {
+      removeAt(tags.length - 1);
+    }
+  });
+  // Commit on blur / autocomplete pick.
+  input.addEventListener('change', () => { addTag(input.value); input.value = ''; });
+
+  (Array.isArray(initialTags) ? initialTags : []).forEach(t => {
+    const v = String(t).trim().slice(0, TAG_MAX_LEN).trim();
+    if (!v) return;
+    const key = v.toLowerCase();
+    if (seen.has(key) || tags.length >= TAG_MAX_COUNT) return;
+    seen.add(key); tags.push(v);
+  });
+  renderChips();
+
+  return { getTags };
 }
