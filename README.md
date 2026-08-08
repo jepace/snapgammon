@@ -52,12 +52,14 @@ src/
       anthropic_provider.py  Claude vision
       gemini_provider.py     Gemini vision
   analysis/
-    gnubg_engine.py          Wraps `gnubg -p` (embedded Python) for analysis
+    gnubg_engine.py          Pipes commands to `gnubg --tty -q` (text mode) for analysis
   templates/                 index, edit, saved, login
   static/                    board.js, favicon
 tools/
   eval_accuracy.py           Accuracy harness for labeled board photos
-deploy.sh                    rsync deploy into a FreeBSD bastille jail
+rc.d/snapgammon               FreeBSD rc.d service script (see Deploying below)
+deploy.sh                    Places app files into a FreeBSD bastille jail
+                              (code, service user, datastore, secrets, logging)
 ```
 
 ## Setup
@@ -96,8 +98,11 @@ reliably. gnubg analysis (move/cube quality) is independent of the vision model.
 
 ### gnubg
 
-Analysis requires the `gnubg` binary, run in Python mode (`gnubg -p`). On Debian
-it installs to `/usr/games/gnubg` (not on `PATH`), so set `analysis.gnubg_path`
+Analysis requires the `gnubg` binary, driven in **text mode**
+(`gnubg --tty -q`, commands piped over stdin) — gnubg's embedded Python API
+(`gnubg -p`) ignores the requested ply setting and returns stale cached
+results, so `gnubg_engine.py` deliberately avoids it. On Debian gnubg
+installs to `/usr/games/gnubg` (not on `PATH`), so set `analysis.gnubg_path`
 accordingly. If `analysis.enabled` is false or the binary is missing, the app
 still reads and encodes positions — only the analysis step is skipped.
 
@@ -130,11 +135,12 @@ still works but is less robust to camera angle.
 | -------- | ------------------------ | --------------------------------------------- |
 | GET      | `/`                      | Upload page.                                  |
 | GET      | `/edit/<job_id>`         | Position editor.                              |
-| GET      | `/saved`, `/history`     | Saved positions.                              |
+| GET      | `/saved`, `/history`     | Saved positions — recent + folders home view, or `?tags=` for a folder. |
 | POST     | `/analyze-image`         | Upload a photo; starts a vision job.          |
 | POST     | `/new-manual`            | Start a blank position (no photo).            |
 | GET      | `/job/<job_id>`          | Job status (polled by the UI).                |
-| POST     | `/job/<job_id>/result`   | Save confirmed/corrected board.               |
+| POST     | `/job/<job_id>/result`   | Save confirmed/corrected board (and tags).    |
+| POST     | `/job/<job_id>/tags`     | Update just a saved position's tags/folders.  |
 | POST     | `/job/<job_id>/analysis` | Run gnubg analysis on the saved position.     |
 | DELETE   | `/job/<job_id>`          | Delete a job.                                 |
 | GET      | `/job/<job_id>/image`    | Fetch the (warped) board image.               |
@@ -143,16 +149,26 @@ still works but is less robust to camera angle.
 | GET      | `/healthz`               | Health check.                                 |
 | GET/POST | `/login`, `/logout`      | Auth (only active if `password` is set).      |
 
+### Tags / folders
+
+Saved positions can carry multiple tags (e.g. `501`, `backgame`, `hard`),
+editable from both the editor and the saved list. `/saved` shows the 25 most
+recent positions plus a folder list (one row per tag, with counts); clicking
+a folder filters to `/saved?tags=<tag>` across *all* saved positions, not
+just the recent ones. Tags are sanitized server-side: trimmed, deduped
+case-insensitively, capped at 12 tags per position and 30 characters each.
+
 ## Architecture notes
 
 - **Single process, multi-threaded** (waitress). Job state (`_jobs`) lives in
   memory and is shared across threads but **not** across processes — run one
   process with multiple threads. Horizontal scaling would need shared state
   (e.g. Redis). Jobs are LRU-capped in memory and pruned on disk.
-- **gnubg is stateless per call**: each analysis writes a temp script and runs
-  `gnubg -p`. A semaphore caps concurrent subprocesses so a burst can't
-  fork-bomb the host. A sentinel string isolates the JSON result from gnubg's
-  banner output.
+- **gnubg is stateless per call**: each analysis pipes a fresh set of commands
+  over stdin to `gnubg --tty -q` and regex-parses the text output (ranked
+  moves, or a cube-analysis block — chosen automatically based on whether
+  dice were rolled). A semaphore caps concurrent subprocesses so a burst
+  can't fork-bomb the host.
 - **Board convention** (`board[0..25]`): index 0 = on-roll player's bar,
   1–24 = points (positive = on-roll player, negative = opponent), 25 =
   opponent's bar. "Player" always means the player on roll.
@@ -240,6 +256,10 @@ bastille service snapgammon snapgammon restart   # only if you want the new code
 ```
 
 Notes:
+- Flask's `TEMPLATES_AUTO_RELOAD` is on, so a `templates/*.html` or
+  `static/*` change takes effect on the very next page load — no restart
+  needed. Anything under `src/*.py` only loads once at process start, so
+  those changes do need `service snapgammon restart`.
 - `SNAPGAMMON_DATA`, `PORT`, `THREADS`, and `FLASK_SECRET` are all read from
   the process environment (`src/app.py`) — `rc.d/snapgammon` sets the first
   three from its `snapgammon_*` rc.conf variables and sources the rest from
