@@ -107,21 +107,34 @@
 {# ── Folder view ── #}
 <h1>📁 {{ active_tags }} <span style="color:#777;font-size:1rem;font-weight:400">({{ total_count }})</span></h1>
 <nav style="margin-bottom:.75rem"><a href="/saved">← All folders</a></nav>
-{% if total_count > jobs|length %}
-<div class="alert info" style="margin-bottom:.75rem">
-  Showing the first {{ jobs|length }} of {{ total_count }} — narrow with a more specific tag to see the rest.
-</div>
-{% endif %}
 
 {% if jobs %}
 <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;font-size:.85rem;color:#888">
   <span>Sort:</span>
   <button class="sec sort-btn active" id="sort-newest" onclick="sortJobs('newest')" style="padding:.25rem .7rem;font-size:.8rem">Newest</button>
   <button class="sec sort-btn" id="sort-name" onclick="sortJobs('name')" style="padding:.25rem .7rem;font-size:.8rem">Name A–Z</button>
+  {% if total_pages > 1 %}
+  <span style="margin-left:auto">Page {{ page }} of {{ total_pages }}</span>
+  {% endif %}
 </div>
 <div id="job-list">
 {% for job in jobs %}{{ job_card(job) }}{% endfor %}
 </div>
+{% if total_pages > 1 %}
+{# Sort only reorders the current page — pagination is server-side by
+   newest-first, so "Name A-Z" sorts within a page, not across all pages. #}
+<div style="display:flex;justify-content:center;align-items:center;gap:1rem;margin:1.25rem 0;font-size:.85rem">
+  {% if page > 1 %}
+  <a href="/saved?tags={{ raw_tags | urlencode }}&page={{ page - 1 }}"
+     style="padding:.4rem 1rem;background:#1e1e1e;border:1px solid #444;border-radius:6px;color:#e8e8e8;text-decoration:none">← Prev</a>
+  {% endif %}
+  <span style="color:#888">Page {{ page }} of {{ total_pages }}</span>
+  {% if page < total_pages %}
+  <a href="/saved?tags={{ raw_tags | urlencode }}&page={{ page + 1 }}"
+     style="padding:.4rem 1rem;background:#1e1e1e;border:1px solid #444;border-radius:6px;color:#e8e8e8;text-decoration:none">Next →</a>
+  {% endif %}
+</div>
+{% endif %}
 {% else %}
 <div class="empty">No positions in this folder.</div>
 {% endif %}

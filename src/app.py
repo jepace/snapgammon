@@ -1048,8 +1048,8 @@ def generate_ids():
     return jsonify(response)
 
 
-FOLDER_VIEW_CAP = 200   # generous per-folder cap so big folders stay reachable
-RECENT_CAP      = 25
+FOLDER_PAGE_SIZE = 50   # positions per page in a folder view
+RECENT_CAP       = 25
 
 
 @app.route("/saved")
@@ -1079,9 +1079,9 @@ def history():
         analysis_plies=int(analysis_cfg.get("plies", 4)),
     )
 
-    # Folder view: ?tags=a,b — filter (OR, case-insensitive) across ALL positions
-    # before any cap, so a tagged position outside the newest screenful is still
-    # reachable. The special "__untagged__" key collects positions with no tags.
+    # Folder view: ?tags=a,b — filter (OR, case-insensitive) across ALL positions,
+    # then paginate so arbitrarily large folders stay fully reachable. The
+    # special "__untagged__" key collects positions with no tags.
     raw_tags = request.args.get("tags", "").strip()
     if raw_tags:
         wanted = [t.strip().lower() for t in raw_tags.split(",") if t.strip()]
@@ -1097,10 +1097,15 @@ def history():
             return any(str(t).lower() in want_set for t in tags)
 
         matched = [m for m in all_jobs if matches(m)]
-        jobs = matched[:FOLDER_VIEW_CAP]
+        total_count = len(matched)
+        total_pages = max(1, -(-total_count // FOLDER_PAGE_SIZE))  # ceil div
+        page = max(1, min(_safe_int(request.args.get("page"), 1), total_pages))
+        start = (page - 1) * FOLDER_PAGE_SIZE
+        jobs = matched[start:start + FOLDER_PAGE_SIZE]
         active = "Untagged" if (want_untagged and not want_set) else raw_tags
         return render_template("saved.html", jobs=jobs, active_tags=active,
-            total_count=len(matched), all_tags=_all_tags(), **common)
+            total_count=total_count, page=page, total_pages=total_pages,
+            raw_tags=raw_tags, all_tags=_all_tags(), **common)
 
     # Home view: 25 newest + the folder index.
     folders, untagged = _folder_index()
