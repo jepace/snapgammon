@@ -105,8 +105,13 @@
 
 {% if jobs is defined %}
 {# ── Folder view ── #}
-<h1>📁 {{ active_tags }}</h1>
+<h1>📁 {{ active_tags }} <span style="color:#777;font-size:1rem;font-weight:400">({{ total_count }})</span></h1>
 <nav style="margin-bottom:.75rem"><a href="/saved">← All folders</a></nav>
+{% if total_count > jobs|length %}
+<div class="alert info" style="margin-bottom:.75rem">
+  Showing the first {{ jobs|length }} of {{ total_count }} — narrow with a more specific tag to see the rest.
+</div>
+{% endif %}
 
 {% if jobs %}
 <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;font-size:.85rem;color:#888">

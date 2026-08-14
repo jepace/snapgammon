@@ -1096,10 +1096,11 @@ def history():
                 return True
             return any(str(t).lower() in want_set for t in tags)
 
-        jobs = [m for m in all_jobs if matches(m)][:FOLDER_VIEW_CAP]
+        matched = [m for m in all_jobs if matches(m)]
+        jobs = matched[:FOLDER_VIEW_CAP]
         active = "Untagged" if (want_untagged and not want_set) else raw_tags
         return render_template("saved.html", jobs=jobs, active_tags=active,
-            all_tags=_all_tags(), **common)
+            total_count=len(matched), all_tags=_all_tags(), **common)
 
     # Home view: 25 newest + the folder index.
     folders, untagged = _folder_index()
