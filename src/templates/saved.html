@@ -166,6 +166,10 @@
 <script>
 const allTags = {{ all_tags | tojson }};
 const _tagEditors = {};
+// Per-folder sort preference: the Recent list, and each folder, remember
+// their own sort independently rather than sharing one global setting.
+const _sortScope = {{ (active_tags if jobs is defined else '__recent__') | tojson }};
+const _sortStorageKey = 'snapgammon-sort:' + _sortScope;
 
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.job-date[data-ts]').forEach(el => {
@@ -194,7 +198,10 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch(e) { /* leave blank if parse fails */ }
   });
   try {
-    const saved = localStorage.getItem('snapgammon-sort');
+    const saved = localStorage.getItem(_sortStorageKey)
+      // Fall back to the old shared key once, so an existing preference
+      // isn't silently lost on first load after this change.
+      || localStorage.getItem('snapgammon-sort');
     if (saved) {
       let state;
       try { state = JSON.parse(saved); } catch(e) { state = {by: saved, dir: 1}; }
@@ -370,7 +377,7 @@ function sortJobs(by, opts) {
   }
 
   if (!opts.fromStorage) {
-    try { localStorage.setItem('snapgammon-sort', JSON.stringify({by: _sortBy, dir: _sortDir})); } catch(e) {}
+    try { localStorage.setItem(_sortStorageKey, JSON.stringify({by: _sortBy, dir: _sortDir})); } catch(e) {}
   }
 }
 
