@@ -83,12 +83,27 @@
   .tag-chip .tag-x:hover { color: #fff; }
   .tag-input { flex: 1; min-width: 7rem; background: none; border: none;
     color: #e8e8e8; font-size: .85rem; outline: none; padding: .15rem; }
+  /* ── Print ── */
+  #print-header { display: none; }
+  @media print {
+    body { background: #fff; color: #000; max-width: 100%; }
+    .no-print { display: none !important; }
+    .page-cols { display: block; }
+    .col-analysis { position: static; max-height: none; overflow: visible; }
+    #print-header { display: block; margin-bottom: .75rem; }
+    #print-header .name { font-size: 1.3rem; font-weight: 700; }
+    #print-header .notes { font-size: .9rem; color: #333; white-space: pre-wrap; margin-top: .15rem; }
+    #print-header .tags { font-size: .8rem; color: #555; margin-top: .15rem; }
+    code { background: #f2f2f2 !important; border-color: #ccc !important; color: #000 !important; }
+    hr.divider { border-top-color: #ccc; }
+  }
 </style>
 </head>
 <body>
 
-<nav><a href="/saved">← Saved</a></nav>
-<h1>🎲 Snapgammon</h1>
+<nav class="no-print"><a href="/saved">← Saved</a></nav>
+<h1 class="no-print">🎲 Snapgammon</h1>
+<div id="print-header"></div>
 
 <div class="page-cols">
 
@@ -97,14 +112,14 @@
 
 <!-- Position (editable) -->
 <div id="section-position" style="display:none">
-  <div class="conf-row">
+  <div class="conf-row no-print">
     <span id="conf-badge" style="font-size:.95rem;font-weight:600"></span>
     <span style="font-size:.8rem;color:#555">
       {% if job.provider == 'manual' or job.provider == 'import' %}✏️ manual entry{% else %}{{ job.provider }}/{{ job.model }}{% endif %}
     </span>
   </div>
-  <hr class="divider">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin:1.25rem 0 .5rem">
+  <hr class="divider no-print">
+  <div class="no-print" style="display:flex;align-items:center;justify-content:space-between;margin:1.25rem 0 .5rem">
     <h2 style="margin:0">Position</h2>
     <button class="sec" onclick="flipBoard()" style="width:auto;padding:.35rem .9rem;margin:0;font-size:.85rem">🔄 Flip Board</button>
   </div>
@@ -114,11 +129,11 @@
     <span><span id="p2-color-pip">Black</span>: <span class="pip-val" id="p2-pips">0</span> pips</span>
   </div>
   <div id="board-display" style="margin:.5rem 0"></div>
-  <div id="position-grid"></div>
+  <div id="position-grid" class="no-print"></div>
 </div>
 
 <!-- Match details -->
-<div id="section-form" style="display:none">
+<div id="section-form" class="no-print" style="display:none">
   <hr class="divider">
   <h2>Match details</h2>
   <div class="row">
@@ -170,7 +185,7 @@
 <div class="col-analysis">
 
 <!-- Save / name -->
-<div id="section-save" style="display:none">
+<div id="section-save" class="no-print" style="display:none">
   <div style="display:flex;align-items:flex-end;gap:.5rem">
     <div style="flex:1">
       <label>Name</label>
@@ -179,6 +194,8 @@
     </div>
     <button id="save-btn" onclick="saveCorrections()"
             style="width:auto;padding:.5rem 1rem;margin:0">💾 Save</button>
+    <button id="print-btn" class="sec" onclick="printPosition()"
+            style="width:auto;padding:.5rem 1rem;margin:0">🖨 Print</button>
   </div>
   <div style="margin-top:.5rem">
     <label>Folders / tags</label>
@@ -199,12 +216,12 @@
   <h2>eXtreme Gammon</h2>
   <div class="id-row">
     <code id="xgid-out"></code>
-    <button class="copy-btn" onclick="copyText('xgid-out', this)">Copy</button>
+    <button class="copy-btn no-print" onclick="copyText('xgid-out', this)">Copy</button>
   </div>
   <h2>GNU Backgammon</h2>
   <div class="id-row">
     <code id="gnubg-out"></code>
-    <button class="copy-btn" onclick="copyText('gnubg-out', this)">Copy</button>
+    <button class="copy-btn no-print" onclick="copyText('gnubg-out', this)">Copy</button>
   </div>
 </div>
 
@@ -212,7 +229,7 @@
 <!-- Analysis -->
 <div id="section-analysis" style="display:none">
   <hr class="divider">
-  <div style="display:flex;align-items:flex-end;gap:.75rem;margin-bottom:.75rem">
+  <div class="no-print" style="display:flex;align-items:flex-end;gap:.75rem;margin-bottom:.75rem">
     <div style="flex:1">
       <label>Dice</label>
       <input type="text" id="dice_input" maxlength="2" placeholder="e.g. 31"
@@ -654,6 +671,28 @@ function onCubeOwnerChange(el) {
 
 function onFormChange() {
   if (boardResult) { _clearMoveSelection(); generateIds(); markDirty(); }
+}
+
+// ── Print ─────────────────────────────────────────────────────────────────
+function printPosition() {
+  const name = (document.getElementById('pos-name')?.value || '').trim();
+  const notes = (document.getElementById('pos-notes')?.value || '').trim();
+  const tags = tagEditor ? tagEditor.getTags() : [];
+  const el = document.getElementById('print-header');
+  if (el) {
+    let html = '';
+    if (name) html += `<div class="name">${escapeHtml(name)}</div>`;
+    if (notes) html += `<div class="notes">${escapeHtml(notes)}</div>`;
+    if (tags.length) html += `<div class="tags">📁 ${tags.map(escapeHtml).join(' · ')}</div>`;
+    el.innerHTML = html;
+  }
+  window.print();
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
 }
 
 // ── Unsaved-changes tracking ──────────────────────────────────────────────
