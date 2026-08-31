@@ -83,6 +83,21 @@
   .tag-chip .tag-x:hover { color: #fff; }
   .tag-input { flex: 1; min-width: 7rem; background: none; border: none;
     color: #e8e8e8; font-size: .85rem; outline: none; padding: .15rem; }
+  /* ── Touch editing (coarse pointers only — mouse users keep the grid) ── */
+  .touch-only { display: none; }
+  body.touch-edit .touch-only { display: flex; }
+  body.touch-edit #touch-baroff { display: block; }
+  body.touch-edit #position-grid { display: none; }
+  #touch-edit-bar { gap: .5rem; flex-wrap: wrap; align-items: center; margin: .6rem 0; }
+  .tgroup { display: flex; gap: .25rem; }
+  .tbtn { width: auto; margin: 0; padding: .45rem .8rem; font-size: .9rem;
+    background: #1e1e1e; border: 1px solid #444; border-radius: 6px; color: #e8e8e8; }
+  .tbtn.active { border-color: #6a9fff; color: #6a9fff; background: #0d1e3a; }
+  .touch-hint { font-size: .78rem; color: #777; margin: .1rem 0 .5rem; }
+  #touch-baroff table { border-collapse: collapse; font-size: .85rem; margin-top: .5rem; }
+  #touch-baroff th { text-align: center; padding: .3rem .5rem; color: #888; font-size: .8rem; }
+  #touch-baroff td { padding: .2rem .5rem; text-align: center; }
+  #touch-baroff td:first-child { color: #888; }
   /* ── Print ── */
   #print-header { display: none; }
   @media print {
@@ -128,7 +143,19 @@
     <span id="checker-status"></span>
     <span><span id="p2-color-pip">Black</span>: <span class="pip-val" id="p2-pips">0</span> pips</span>
   </div>
+  <div id="touch-edit-bar" class="touch-only no-print">
+    <div class="tgroup">
+      <button class="tbtn active" id="tcol-0" onclick="setTouchColor(0)">⚫ Black</button>
+      <button class="tbtn" id="tcol-1" onclick="setTouchColor(1)">⚪ White</button>
+    </div>
+    <div class="tgroup">
+      <button class="tbtn active" id="tmode-add" onclick="setTouchMode('add')">＋ Add</button>
+      <button class="tbtn" id="tmode-remove" onclick="setTouchMode('remove')">− Remove</button>
+    </div>
+  </div>
+  <div class="touch-only no-print touch-hint" id="touch-hint">Tap a point to place a checker.</div>
   <div id="board-display" style="margin:.5rem 0"></div>
+  <div id="touch-baroff" class="touch-only no-print"></div>
   <div id="position-grid" class="no-print"></div>
 </div>
 
@@ -266,6 +293,13 @@ const initialTags     = {{ job.tags | tojson if job.tags else '[]' }};
 let boardResult = {{ job.result | tojson }};
 let tagEditor = null;
 
+// Touch editing: tap the board to place checkers, instead of the +/- grid.
+// Gated on the PRIMARY pointer being coarse (phone/tablet) — a desktop with a
+// touchscreen but a mouse reports 'fine' and keeps the grid, as intended.
+const TOUCH_EDIT = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+let _touchColor = 0;        // 0 = Black (p1), 1 = White (p2)
+let _touchMode  = 'add';    // 'add' | 'remove'
+
 // Normalize board
 for (let i = 1; i <= 24; i++) {
   if (!boardResult.board[String(i)]) boardResult.board[String(i)] = [0, 0];
@@ -274,6 +308,11 @@ if (!boardResult.bar) boardResult.bar = [0, 0];
 if (!boardResult.off) boardResult.off = [0, 0];
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (TOUCH_EDIT) {
+    document.body.classList.add('touch-edit');
+    // Delegated: #board-display survives the innerHTML swaps its children get.
+    document.getElementById('board-display')?.addEventListener('click', onBoardTap);
+  }
   const plySelect = document.getElementById('ply-select');
   if (plySelect) plySelect.value = String(analysisPlies);
   const tagsEl = document.getElementById('pos-tags');
@@ -416,6 +455,10 @@ function renderPositionGrid(result) {
     `<div class="pos-grid">${half(1,12,1,row('Bar','bar',b1,b2))}${half(24,13,-1,row('Off','off',o1,o2))}</div>`;
   document.getElementById('pip-bar').style.display = '';
 
+  // Touch mode hides the grid, so bar/off get their own steppers — rendered
+  // before the query below so one pass wires up both sets of inputs.
+  if (TOUCH_EDIT) renderTouchBarOff(result);
+
   document.querySelectorAll('.pos-input').forEach(el =>
     el.addEventListener('input', onPositionEdit));
 
@@ -439,7 +482,54 @@ function renderBoard() {
     crawford, cubeValue: cv, cubeOwner: co,
     dice, diceOwner: wt,
     myScore, oppScore, matchLength: matchLen,
+    tapTargets: TOUCH_EDIT,
   });
+}
+
+// ── Touch editing ─────────────────────────────────────────────────────────
+function setTouchColor(pl) {
+  _touchColor = pl;
+  document.getElementById('tcol-0')?.classList.toggle('active', pl === 0);
+  document.getElementById('tcol-1')?.classList.toggle('active', pl === 1);
+}
+
+function setTouchMode(mode) {
+  _touchMode = mode;
+  document.getElementById('tmode-add')?.classList.toggle('active', mode === 'add');
+  document.getElementById('tmode-remove')?.classList.toggle('active', mode === 'remove');
+}
+
+function onBoardTap(e) {
+  if (!TOUCH_EDIT || !boardResult) return;
+  const target = e.target.closest('[data-tap-pt]');
+  if (!target) return;
+  const pt = target.getAttribute('data-tap-pt');
+  if (!boardResult.board[pt]) boardResult.board[pt] = [0, 0];
+  const cur  = boardResult.board[pt][_touchColor] || 0;
+  const next = Math.max(0, Math.min(15, cur + (_touchMode === 'remove' ? -1 : 1)));
+  if (next === cur) return;
+  boardResult.board[pt][_touchColor] = next;
+  _clearMoveSelection();
+  renderPositionGrid(boardResult);   // refreshes grid, pips and the board
+  generateIds();
+  markDirty();
+}
+
+function renderTouchBarOff(result) {
+  const el = document.getElementById('touch-baroff');
+  if (!el) return;
+  const [b1, b2] = result.bar || [0, 0];
+  const [o1, o2] = result.off || [0, 0];
+  const stepper = (pt, pl, val) => `<div class="stepper">
+      <button class="step-btn" onclick="adj(this,-1)">−</button>
+      <input type="number" class="pos-input" data-pt="${pt}" data-pl="${pl}" value="${val || ''}" min="0" max="15">
+      <button class="step-btn" onclick="adj(this,1)">+</button>
+    </div>`;
+  el.innerHTML = `<table>
+      <tr><th></th><th>⚫ Black</th><th>⚪ White</th></tr>
+      <tr><td>Bar</td><td>${stepper('bar',0,b1)}</td><td>${stepper('bar',1,b2)}</td></tr>
+      <tr><td>Off</td><td>${stepper('off',0,o1)}</td><td>${stepper('off',1,o2)}</td></tr>
+    </table>`;
 }
 
 function adj(btn, delta) {
@@ -582,6 +672,7 @@ function _renderBoardOnly(result, arrows, arrowCol) {
     oppScore:   parseInt(document.getElementById('opp_score')?.value)   || 0,
     matchLength:parseInt(document.getElementById('match_length')?.value)|| 0,
     arrows, arrowColor: arrowCol,
+    tapTargets: TOUCH_EDIT,
   });
 }
 

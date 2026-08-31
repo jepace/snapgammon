@@ -257,6 +257,22 @@ function renderBoardSVG(result, opts) {
     }
   }
 
+  // ── Tap targets (touch editing) ───────────────────────────────────────────
+  // Transparent, emitted last so they sit on top for hit-testing. Each column
+  // is split at the vertical midpoint: upper half = the top-row point, lower
+  // half = the bottom-row point. Generous targets — they include the point
+  // number labels and the gutter halves. Bar/off aren't included: they're
+  // cramped against the margins, so touch mode gives them explicit steppers.
+  if (opts.tapTargets) {
+    for (let c = 0; c < 12; c++) {
+      const x = colX(c);
+      svg += `<rect data-tap-pt="${topOrder[c]}" x="${x}" y="0" `
+           + `width="${PW}" height="${H / 2}" fill="transparent" pointer-events="all"/>`;
+      svg += `<rect data-tap-pt="${bottomOrder[c]}" x="${x}" y="${H / 2}" `
+           + `width="${PW}" height="${H / 2}" fill="transparent" pointer-events="all"/>`;
+    }
+  }
+
   svg += `</svg>`;
 
   // Legend — colour swatches
