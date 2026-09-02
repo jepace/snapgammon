@@ -916,9 +916,12 @@ function cubeHtml(action, equities, data) {
              : (err > 0 ? '−' : '+') + Math.abs(err).toFixed(3);
       }
       const cs = color ? `color:${color}` : '';
+      // Trailing spaces after each span so the row copy-pastes as readable
+      // text ("No double −0.041 +0.474") instead of running together — same
+      // treatment the chequer-play rows get in moveRowHtml().
       h += `<div class="move-row" style="cursor:default${cs ? ';' + cs : ''}">` +
-        `<span class="move-notation" style="${cs}">${e.action}</span>` +
-        `<span class="move-diff" style="${cs}">${diff}</span>` +
+        `<span class="move-notation" style="${cs}">${e.action}</span> ` +
+        `<span class="move-diff" style="${cs}">${diff}</span> ` +
         `<span class="move-equity" style="${cs}">${eq}</span></div>`;
     }
     h += `<div style="margin-top:.5rem"></div>`;
@@ -973,6 +976,10 @@ function persistAnalysis(data) {
       moves: data.moves || [],
       cube_action: data.cube_action || '',
       cube_equities: data.cube_equities || [],
+      // Without this the reloaded analysis has no optimal to measure against,
+      // so cube rows come back with no diff column and no colours. The server
+      // already accepts the key; it just was never being sent.
+      cube_optimal_equity: data.cube_optimal_equity ?? null,
       cubeless_equity: data.cubeless_equity ?? null,
       cubeless_plies: data.cubeless_plies ?? 0,
       win_probs: data.win_probs || [],
