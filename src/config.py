@@ -14,6 +14,7 @@ _DEFAULTS = {
     "gemini": {"api_key": "", "model": "gemini-2.5-pro"},
     "analysis": {
         "enabled": False,
+        "engine": "gnubg",
         "plies": 4,
         "gnubg_path": "gnubg",
     },
@@ -49,6 +50,25 @@ def make_provider(
         from vision.providers.gemini_provider import GeminiProvider
         return GeminiProvider(api_key=api_key, model=model)
     raise ValueError(f"Unknown provider: {provider_name!r}. Supported: anthropic, gemini")
+
+
+# Analysis engines, keyed by the `analysis.engine` config value. Imports are
+# deferred so a missing optional engine only breaks that engine, not startup.
+ANALYSIS_ENGINES = ("gnubg",)
+
+
+def make_engine(analysis_cfg: dict):
+    """Instantiate the configured analysis engine."""
+    name = str(analysis_cfg.get("engine", "gnubg")).lower()
+    if name == "gnubg":
+        from analysis.gnubg_engine import GnubgEngine
+        return GnubgEngine(
+            gnubg_path=analysis_cfg.get("gnubg_path", "gnubg"),
+            default_plies=int(analysis_cfg.get("plies", 4)),
+        )
+    raise ValueError(
+        f"Unknown analysis engine: {name!r}. Supported: {', '.join(ANALYSIS_ENGINES)}"
+    )
 
 
 # Models are listed best-for-this-task first. For board reading, prefer the

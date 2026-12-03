@@ -17,7 +17,9 @@ Two analysis paths, chosen automatically from the output:
 import logging
 import re
 import subprocess
-from dataclasses import dataclass, field
+
+from analysis.base import AnalysisEngine, AnalysisResult, CubeEquity, Move
+from gnubg_id import generate_gnubg_id
 
 log = logging.getLogger(__name__)
 
@@ -62,39 +64,21 @@ _CUBE_ACTION_RE = re.compile(r'Proper cube action:\s+(.+)')
 
 
 # ── Data classes ───────────────────────────────────────────────────────────────
-
-@dataclass
-class Move:
-    rank: int
-    notation: str
-    equity: float
-    probabilities: str = ""
-
-
-@dataclass
-class CubeEquity:
-    rank: int
-    action: str
-    equity: float
-
-
-@dataclass
-class AnalysisResult:
-    moves: list[Move] = field(default_factory=list)
-    cube_action: str = ""
-    cube_equities: list[CubeEquity] = field(default_factory=list)
-    cube_optimal_equity: float | None = None  # equity of the recommended action
-    cubeless_equity: float | None = None
-    cubeless_plies: int = 0
-    win_probs: list[float] = field(default_factory=list)  # W Wg Wbg L Lg Lbg
+#
+# Re-exported from .base so `from analysis.gnubg_engine import AnalysisResult`
+# keeps working; the definitions themselves are engine-neutral and live there.
 
 
 # ── Engine ─────────────────────────────────────────────────────────────────────
 
-class GnubgEngine:
+class GnubgEngine(AnalysisEngine):
     def __init__(self, gnubg_path: str = "gnubg", default_plies: int = 4):
         self._path = gnubg_path
         self._default_plies = default_plies
+
+    @property
+    def name(self) -> str:
+        return "gnubg"
 
     def _run(self, commands: str, timeout: int = 120) -> str:
         """Pipe commands to gnubg --tty -q and return stdout."""
@@ -115,7 +99,17 @@ class GnubgEngine:
             log.warning("gnubg stderr: %s", proc.stderr.strip())
         return proc.stdout
 
-    def analyze(self, gnubg_id: str, plies: int | None = None, is_jacoby: bool = True) -> AnalysisResult:
+    def analyze(self, board: list[int], match: dict,
+                plies: int | None = None) -> AnalysisResult:
+        """Analyze a position given the canonical board + match state."""
+        return self.analyze_id(
+            generate_gnubg_id(board, match),
+            plies=plies,
+            is_jacoby=bool(match.get("is_jacoby", True)),
+        )
+
+    def analyze_id(self, gnubg_id: str, plies: int | None = None,
+                   is_jacoby: bool = True) -> AnalysisResult:
         """Analyze a position given a '<position_id>:<match_id>' string."""
         parts = gnubg_id.split(":")
         if len(parts) != 2:

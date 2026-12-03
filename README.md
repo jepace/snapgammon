@@ -52,6 +52,7 @@ src/
       anthropic_provider.py  Claude vision
       gemini_provider.py     Gemini vision
   analysis/
+    base.py                  Engine-neutral contract: AnalysisEngine ABC + result types
     gnubg_engine.py          Pipes commands to `gnubg --tty -q` (text mode) for analysis
   templates/                 index, edit, saved, login
   static/                    board.js, favicon
@@ -84,6 +85,7 @@ python src/app.py                   # serves on :8080 (waitress)
 | `gemini.api_key`      | Gemini API key (required if provider is `gemini`).             |
 | `gemini.model`        | e.g. `gemini-2.5-pro`.                                          |
 | `analysis.enabled`    | Enable gnubg analysis in the editor.                           |
+| `analysis.engine`     | Which analysis engine to use (currently only `gnubg`).         |
 | `analysis.plies`      | gnubg search depth 0–4 (default 4; gnubg's static evaluation maximum). |
 | `analysis.gnubg_path` | Path to the `gnubg` binary (e.g. `/usr/games/gnubg`).          |
 | `password` (optional) | If set, the whole app is gated behind a single-password login. |
@@ -172,6 +174,22 @@ case-insensitively, capped at 12 tags per position and 30 characters each.
 - **Board convention** (`board[0..25]`): index 0 = on-roll player's bar,
   1–24 = points (positive = on-roll player, negative = opponent), 25 =
   opponent's bar. "Player" always means the player on roll.
+
+### Adding another analysis engine
+
+`analysis/base.py` defines the whole contract: an `AnalysisEngine` takes the
+canonical position (26-element board + match dict) and returns an
+`AnalysisResult`. Everything downstream — colours, equity diffs, move arrows,
+the saved `analysis` blob — depends only on that result type, never on which
+engine produced it. Encoding the position into whatever format an engine wants
+is the engine's own job; `GnubgEngine` builds its Position/Match ID pair
+internally, while a library-based engine can take the board array directly.
+
+To add one: subclass `AnalysisEngine`, implement `name` and `analyze()`, then
+register it in `make_engine()` in `config.py` and add it to
+`ANALYSIS_ENGINES`. Select it with `analysis.engine` in `config.json`. The
+import happens inside `make_engine()`, so an engine whose dependency isn't
+installed fails only when selected, rather than breaking startup.
 
 ## Evaluating vision accuracy
 

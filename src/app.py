@@ -231,7 +231,7 @@ def _is_valid_job_id(job_id: str) -> bool:
 
 
 def _get_gnubg(analysis_cfg: dict):
-    """Lazily create the (stateless) gnubg engine wrapper. Thread-safe."""
+    """Lazily create the (stateless) analysis engine. Thread-safe."""
     global _gnubg
     if _gnubg is not None:
         return _gnubg, None
@@ -239,16 +239,13 @@ def _get_gnubg(analysis_cfg: dict):
         if _gnubg is not None:
             return _gnubg, None
         try:
-            from analysis.gnubg_engine import GnubgEngine
-            log.info("Starting gnubg engine")
-            _gnubg = GnubgEngine(
-                gnubg_path=analysis_cfg.get("gnubg_path", "gnubg"),
-                default_plies=int(analysis_cfg.get("plies", 4)),
-            )
-            log.info("gnubg engine ready")
+            engine_name = analysis_cfg.get("engine", "gnubg")
+            log.info("Starting %s engine", engine_name)
+            _gnubg = cfg.make_engine(analysis_cfg)
+            log.info("%s engine ready", engine_name)
             return _gnubg, None
         except Exception as exc:
-            log.error("gnubg engine failed to start: %s", exc)
+            log.error("analysis engine failed to start: %s", exc)
             return None, str(exc)
 
 
@@ -1020,8 +1017,15 @@ def generate_ids():
                 response["gnubg_error"] = "Analyzer is busy — please try again."
             else:
                 try:
-                    log.debug("Running gnubg analysis (plies=%d, jacoby=%s)", plies, is_jacoby)
-                    analysis = engine.analyze(gnubg_id, plies=plies, is_jacoby=is_jacoby)
+                    log.debug("Running %s analysis (plies=%d, jacoby=%s)",
+                              engine.name, plies, is_jacoby)
+                    # The match dict built above defaults is_jacoby to False
+                    # (for XGID encoding); the analysis path has always
+                    # defaulted it to True. Override on a copy so switching to
+                    # the board+match interface can't quietly change which
+                    # rule gnubg evaluates under.
+                    analysis = engine.analyze(
+                        board, dict(match, is_jacoby=is_jacoby), plies=plies)
                     response["moves"] = [
                         {"rank": m.rank, "notation": m.notation,
                          "equity": m.equity, "probabilities": m.probabilities}
